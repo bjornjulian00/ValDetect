@@ -75,17 +75,16 @@ A monitor interface made from scratch gets its own channel to work with, and
 changes it properly. So that is what this does, and your card's own interface is
 held down out of the way while it runs.
 
-If you ever see devices on one channel and one channel only, `hoptest.py` tells
-you which way of asking your card actually responds to.
-
 ## Channels
 
 At startup it asks your card which channels it can tune to, then tries each one
 and keeps the ones the card really moves to, checked by reading the frequency
-back. Be aware that reading it back only proves the kernel recorded the change,
-not that the radio moved, which is exactly why the monitor interface matters. It walks whatever survives. That includes the DFS channels in the middle of
-the 5GHz band, where a lot of access points live, and the 6GHz band if your card
-has it.
+back, and walks whatever survives. That includes the DFS channels in the middle
+of the 5GHz band, where a lot of access points live, and the 6GHz band if your
+card has it.
+
+Reading the frequency back only proves the kernel recorded the change, not that
+the radio moved. That is exactly why the monitor interface matters.
 
 It listens to each channel for a quarter of a second, so a dual band card takes
 around ten seconds to get all the way round. Give it a full lap before believing

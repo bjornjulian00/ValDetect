@@ -2,21 +2,15 @@
 """
 Device Detector - see the wireless devices around you.
 
-Listens to wifi frames on a monitor mode interface and lists every device it
-hears, with the maker of each device looked up from its MAC address.
+Listens to wifi frames and lists every device it hears, with the maker of each
+one looked up from its MAC address.
 
-The radio never transmits. This program only ever listens to what is already
-in the air around you.
+The radio never transmits. This program only ever listens.
 
-It borrows your wifi card while it runs. It stops wpa_supplicant, takes the card
-away from NetworkManager, holds the card's own interface down and makes a monitor
-interface of its own alongside it. When you quit it takes its interface away and
-puts everything back.
-
-The extra interface is not tidiness. Some cards keep the radio wherever their
-last connection left it and quietly ignore requests to move, while telling the
-kernel they moved. A monitor interface made from scratch gets its own channel
-to work with, and will actually change it.
+While it runs it borrows your wifi card: it stops wpa_supplicant, takes the card
+off NetworkManager, holds the card's own interface down, and listens on a monitor
+interface it makes itself. Quitting puts all of that back. The README says why
+the extra interface beats switching the card over.
 
 Usage:  sudo ./detector.py wlan0
 """
@@ -41,6 +35,7 @@ MONITOR_MODE = 803          # The number the kernel uses for a monitor mode inte
 SUPPLICANT = "wpa_supplicant"   # The service that keeps hold of the radio if we let it
 MONITOR_NAME = "mon0"       # The name of the monitor interface we make for ourselves
 NO_SIGNAL = -100            # Stands in for a driver that does not report signal strength
+ROW = "%-9s %-6s %-24s %-18s %-3s %s"   # One column shape for the header and every device row
 
 
 # ---- Shared state --------------------------------------------------------
@@ -87,8 +82,7 @@ def interfaceExists(interface):
 
 def isRandomMac(mac):
   firstByte = int(mac[0:2], 16)                   # Take the first byte of the MAC
-  if firstByte & 0x02: return True                # The locally administered bit means randomized
-  return False                                    # A real address burned in by a real maker
+  return (firstByte & 0x02) != 0                  # The locally administered bit means randomized
 
 
 def lookupVendor(mac):
@@ -199,9 +193,8 @@ def isServiceRunning(name):
 
 
 def isMonitorMode(interface):
-  number = readSystemFile("/sys/class/net/" + interface + "/type")
-  if int(number) == MONITOR_MODE: return True     # 803 means the card is in monitor mode
-  return False                                    # Any other number means an ordinary mode
+  number = readSystemFile("/sys/class/net/" + interface + "/type")   # The kernel's mode number
+  return int(number) == MONITOR_MODE              # 803 means the interface is in monitor mode
 
 
 def addMonitorInterface(interface):
@@ -229,14 +222,14 @@ def borrowCard(interface):
   global stoppedSupplicant                        # We may owe wpa_supplicant a restart
 
   if isServiceRunning(SUPPLICANT):                # Is wpa_supplicant holding the radio?
-    print("Stopping %s, it will not let go of the radio otherwise." % SUPPLICANT)
+    print("Stopping %s." % SUPPLICANT)
     runCommand(["systemctl", "stop", SUPPLICANT]) # Stop it for as long as we are listening
     stoppedSupplicant = True                      # Remember to start it again afterwards
 
   if interfaceExists(MONITOR_NAME):               # Left behind by a run that did not finish?
     runCommand(["iw", "dev", MONITOR_NAME, "del"])   # Clear it away before we make a new one
 
-  print("Making a monitor interface called %s." % MONITOR_NAME)
+  print("Making monitor interface %s." % MONITOR_NAME)
   if not addMonitorInterface(interface): return False   # The card would not give us one
   madeMonitor = True                              # Remember to take it away again
   return True                                     # The card is ours for now
@@ -244,10 +237,10 @@ def borrowCard(interface):
 
 def returnCard(interface):
   if madeMonitor:                                 # Did we make ourselves an interface?
-    print("Taking %s away again." % MONITOR_NAME)
+    print("Removing %s." % MONITOR_NAME)
     removeMonitorInterface(interface)             # Remove it and put the card's own one back up
   if stoppedSupplicant:                           # Did we stop wpa_supplicant?
-    print("Starting %s again." % SUPPLICANT)
+    print("Starting %s." % SUPPLICANT)
     runCommand(["systemctl", "start", SUPPLICANT])   # Nothing can join a network without it
   if madeMonitor:                                 # Only now is it worth reconnecting
     giveCardToNetworkManager(interface)
@@ -324,14 +317,10 @@ def cleanText(text):
 
 def signalText(signal):
   if signal == NO_SIGNAL: return "   ?"           # The driver never told us how loud it was
-  return "%4d %s" % (signal, signalBars(signal))  # The level in dBm, then a little bar
-
-
-def signalBars(signal):
-  if signal > -50: return "####"                  # Very close by
-  if signal > -65: return "###"                   # Somewhere nearby
-  if signal > -80: return "##"                    # Some distance away
-  return "#"                                      # Far away, or behind a wall
+  if signal > -50: return "%4d ####" % signal     # Very close by
+  if signal > -65: return "%4d ###" % signal      # Somewhere nearby
+  if signal > -80: return "%4d ##" % signal       # Some distance away
+  return "%4d #" % signal                         # Far away, or behind a wall
 
 
 def drawLine(screen, row, text):
@@ -349,17 +338,15 @@ def drawTitle(screen):
 
 
 def drawHeader(screen):
-  header = "%-9s %-6s %-24s %-18s %-3s %s" % ("SIGNAL", "TYPE", "VENDOR", "MAC", "CH", "SSID")
-  drawLine(screen, 3, header)                     # Draw the column names
+  drawLine(screen, 3, ROW % ("SIGNAL", "TYPE", "VENDOR", "MAC", "CH", "SSID"))
 
 
 def drawDevice(screen, row, device):
   signal = signalText(device["signal"])           # Turn the signal level into something readable
   vendor = cleanText(device["vendor"])[:24]       # Cut the maker name down to its column width
   ssid = cleanText(device["ssid"])[:32]           # Cut the network name down to its column width
-  line = "%-9s %-6s %-24s %-18s %-3d %s" % (signal, device["type"], vendor,
-                                            device["mac"], device["channel"], ssid)
-  drawLine(screen, row, line)                     # Draw the whole row in one go
+  drawLine(screen, row, ROW % (signal, device["type"], vendor,
+                               device["mac"], device["channel"], ssid))
 
 
 def drawScreen(screen):
@@ -397,9 +384,8 @@ def printMonitorHelp(interface):
 def printStuckHelp(interface, frequency):
   print("%s will not change channel. It is stuck on %d MHz." % (interface, frequency))
   print("")
-  print("A wifi card has one radio, so it can only be on one channel at a time,")
-  print("and something is still holding it on that one. We already stopped")
-  print("wpa_supplicant, so look for another interface sharing the same chip:")
+  print("Something is holding the radio there. Nothing this program can reach")
+  print("is doing it, so look for another interface sharing the same chip:")
   print("")
   print("    iw dev")
 
