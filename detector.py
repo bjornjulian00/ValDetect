@@ -8,8 +8,15 @@ hears, with the maker of each device looked up from its MAC address.
 The radio never transmits. This program only ever listens to what is already
 in the air around you.
 
-It does put your wifi card into monitor mode when it starts, and puts it back
-the way it found it when you quit.
+It borrows your wifi card while it runs. It stops wpa_supplicant, takes the card
+away from NetworkManager, holds the card's own interface down and makes a monitor
+interface of its own alongside it. When you quit it takes its interface away and
+puts everything back.
+
+The extra interface is not tidiness. Some cards keep the radio wherever their
+last connection left it and quietly ignore requests to move, while telling the
+kernel they moved. A monitor interface made from scratch gets its own channel
+to work with, and will actually change it.
 
 Usage:  sudo ./detector.py wlan0
 """
@@ -32,6 +39,7 @@ DWELL_SECONDS = 0.25        # How long we listen on each channel before moving o
 FORGET_SWEEPS = 3           # Forget a device after this many laps without hearing it
 MONITOR_MODE = 803          # The number the kernel uses for a monitor mode interface
 SUPPLICANT = "wpa_supplicant"   # The service that keeps hold of the radio if we let it
+MONITOR_NAME = "mon0"       # The name of the monitor interface we make for ourselves
 NO_SIGNAL = -100            # Stands in for a driver that does not report signal strength
 
 
@@ -40,7 +48,7 @@ NO_SIGNAL = -100            # Stands in for a driver that does not report signal
 devices = {}                # Every device we can hear, keyed by its MAC address
 currentChannel = 0          # The channel we are listening on right now
 forgetSeconds = 60          # How long a silent device stays, worked out from the lap time
-changedMode = False         # Whether we owe the card a switch back out of monitor mode
+madeMonitor = False         # Whether we owe the card the removal of our monitor interface
 stoppedSupplicant = False   # Whether we owe wpa_supplicant a restart
 frameCount = 0              # How many frames we have heard since the program started
 
@@ -69,6 +77,10 @@ def readSystemFile(path):
   contents = systemFile.read().strip()            # Read what is in it
   systemFile.close()                              # Close it again
   return contents                                 # Hand back the contents
+
+
+def interfaceExists(interface):
+  return os.path.isdir("/sys/class/net/" + interface)   # The kernel makes a folder per interface
 
 
 # ---- Identity ------------------------------------------------------------
@@ -192,19 +204,19 @@ def isMonitorMode(interface):
   return False                                    # Any other number means an ordinary mode
 
 
-def startMonitorMode(interface):
+def addMonitorInterface(interface):
   runCommand(["nmcli", "device", "disconnect", interface])             # Drop any live connection
   runCommand(["nmcli", "device", "set", interface, "managed", "no"])   # Ask NetworkManager to let go
-  runCommand(["ip", "link", "set", interface, "down"])                 # It only changes while down
-  runCommand(["iw", "dev", interface, "set", "type", "monitor"])       # Switch it to monitor mode
-  runCommand(["ip", "link", "set", interface, "up"])                   # Bring it back up to listen
-  return isMonitorMode(interface)                                      # Check it really worked
+  runCommand(["ip", "link", "set", interface, "down"])                 # Hold the card's own one down
+  runCommand(["iw", "dev", interface, "interface", "add", MONITOR_NAME, "type", "monitor"])
+  runCommand(["ip", "link", "set", MONITOR_NAME, "up"])                # Bring ours up to listen
+  if not interfaceExists(MONITOR_NAME): return False                   # It never turned up
+  return isMonitorMode(MONITOR_NAME)                                   # And it is really listening
 
 
-def stopMonitorMode(interface):
-  runCommand(["ip", "link", "set", interface, "down"])                 # It only changes while down
-  runCommand(["iw", "dev", interface, "set", "type", "managed"])       # Switch it back to normal
-  runCommand(["ip", "link", "set", interface, "up"])                   # Bring it back up
+def removeMonitorInterface(interface):
+  runCommand(["iw", "dev", MONITOR_NAME, "del"])                       # Take our interface away
+  runCommand(["ip", "link", "set", interface, "up"])                   # Put the card's own one back
 
 
 def giveCardToNetworkManager(interface):
@@ -213,7 +225,7 @@ def giveCardToNetworkManager(interface):
 
 
 def borrowCard(interface):
-  global changedMode                              # We may owe the card a switch back
+  global madeMonitor                              # We may owe the card an interface removal
   global stoppedSupplicant                        # We may owe wpa_supplicant a restart
 
   if isServiceRunning(SUPPLICANT):                # Is wpa_supplicant holding the radio?
@@ -221,21 +233,23 @@ def borrowCard(interface):
     runCommand(["systemctl", "stop", SUPPLICANT]) # Stop it for as long as we are listening
     stoppedSupplicant = True                      # Remember to start it again afterwards
 
-  if isMonitorMode(interface): return True        # Already in monitor mode, nothing left to do
-  print("Putting %s into monitor mode." % interface)
-  if not startMonitorMode(interface): return False    # The card would not go into monitor mode
-  changedMode = True                              # Remember to put the mode back
+  if interfaceExists(MONITOR_NAME):               # Left behind by a run that did not finish?
+    runCommand(["iw", "dev", MONITOR_NAME, "del"])   # Clear it away before we make a new one
+
+  print("Making a monitor interface called %s." % MONITOR_NAME)
+  if not addMonitorInterface(interface): return False   # The card would not give us one
+  madeMonitor = True                              # Remember to take it away again
   return True                                     # The card is ours for now
 
 
 def returnCard(interface):
-  if changedMode:                                 # Did we put the card into monitor mode?
-    print("Putting %s back to normal." % interface)
-    stopMonitorMode(interface)                    # Switch the mode back before anything else
+  if madeMonitor:                                 # Did we make ourselves an interface?
+    print("Taking %s away again." % MONITOR_NAME)
+    removeMonitorInterface(interface)             # Remove it and put the card's own one back up
   if stoppedSupplicant:                           # Did we stop wpa_supplicant?
     print("Starting %s again." % SUPPLICANT)
     runCommand(["systemctl", "start", SUPPLICANT])   # Nothing can join a network without it
-  if changedMode:                                 # Only now is it worth reconnecting
+  if madeMonitor:                                 # Only now is it worth reconnecting
     giveCardToNetworkManager(interface)
 
 
@@ -371,16 +385,12 @@ def isRoot():
   return os.geteuid() == 0                        # Only root can change modes or capture frames
 
 
-def interfaceExists(interface):
-  return os.path.isdir("/sys/class/net/" + interface)   # The kernel makes a folder per interface
-
-
 def isWifiInterface(interface):
   return os.path.isdir("/sys/class/net/" + interface + "/phy80211")  # Only wifi cards have this
 
 
 def printMonitorHelp(interface):
-  print("Could not put %s into monitor mode. Some cards cannot do it." % interface)
+  print("Could not make a monitor interface from %s. Some cards cannot." % interface)
   print("Check whether yours can with:  iw phy | grep -A6 'Supported interface modes'")
 
 
@@ -448,18 +458,18 @@ def main():
     if not borrowCard(interface):                       # Take the card off the system for a while
       printMonitorHelp(interface)
       return 1
-    channels = readChannelList(interface)               # Every channel this card says it has
+    channels = readChannelList(MONITOR_NAME)            # Every channel this card says it has
     if len(channels) == 0:                              # Did the driver name no channels at all?
       print("The driver reported no usable channels for %s." % interface)
       return 1
-    channels = findTunableChannels(interface, channels) # Keep only the ones it really tunes to
+    channels = findTunableChannels(MONITOR_NAME, channels)   # Keep the ones it really tunes to
     if len(channels) < 2:                               # Would it not move off one channel?
-      printStuckHelp(interface, readTunedFrequency(interface))
+      printStuckHelp(MONITOR_NAME, readTunedFrequency(MONITOR_NAME))
       return 1
     sweepSeconds = len(channels) * DWELL_SECONDS        # How long one lap of the band takes
     forgetSeconds = sweepSeconds * FORGET_SWEEPS        # Give a device a few laps to turn up
     print("Listening on %d channels, %d seconds a lap." % (len(channels), sweepSeconds))
-    curses.wrapper(run, interface, channels)            # Hand the terminal over to the display
+    curses.wrapper(run, MONITOR_NAME, channels)         # Hand the terminal over to the display
   except KeyboardInterrupt:
     pass                                                # Control-C is a normal way to stop
   finally:

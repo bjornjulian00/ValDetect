@@ -8,9 +8,10 @@ hears, looking up the maker of each one from its MAC address.
 The radio never transmits. It only ever listens to what is already in the air.
 
 It borrows your wifi card while it runs and gives it back when you quit. That
-means stopping wpa_supplicant, taking the card off NetworkManager, and switching
-it into monitor mode. On the way out it undoes exactly what it did, in reverse,
-and nothing it did not do: a card already in monitor mode is left that way.
+means stopping wpa_supplicant, taking the card off NetworkManager, holding the
+card's own interface down, and making a monitor interface of its own called
+`mon0` alongside it. On the way out it removes `mon0` and puts everything back,
+in reverse order, and only what it actually changed.
 
 ## Install
 
@@ -30,6 +31,7 @@ just because NetworkManager was asked nicely.
 If the program is killed outright rather than quitting, it never gets to put
 things back. Then:
 
+    sudo iw dev mon0 del
     sudo systemctl start wpa_supplicant
     sudo nmcli device connect wlan0
 
@@ -61,11 +63,27 @@ The frame count in the title is a sign of life. If it is climbing, you are
 definitely hearing the air. If it stays at zero, the problem is your capture
 setup, not an empty room.
 
+## Why it makes its own interface
+
+Switching your card into monitor mode in place looks like it works and often
+does not. Some cards, Intel ones especially, leave the radio wherever their last
+connection put it and ignore every request to move, while telling the kernel they
+moved. You get a program that hops happily through the whole band and only ever
+hears one channel.
+
+A monitor interface made from scratch gets its own channel to work with, and
+changes it properly. So that is what this does, and your card's own interface is
+held down out of the way while it runs.
+
+If you ever see devices on one channel and one channel only, `hoptest.py` tells
+you which way of asking your card actually responds to.
+
 ## Channels
 
 At startup it asks your card which channels it can tune to, then tries each one
 and keeps the ones the card really moves to, checked by reading the frequency
-back. It walks whatever survives. That includes the DFS channels in the middle of
+back. Be aware that reading it back only proves the kernel recorded the change,
+not that the radio moved, which is exactly why the monitor interface matters. It walks whatever survives. That includes the DFS channels in the middle of
 the 5GHz band, where a lot of access points live, and the 6GHz band if your card
 has it.
 
