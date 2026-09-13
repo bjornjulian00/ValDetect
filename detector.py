@@ -29,7 +29,7 @@ from scapy.sendrecv import sniff
 # ---- Configuration -------------------------------------------------------
 
 DWELL_SECONDS = 0.25        # How long we listen on each channel before moving on
-FORGET_SECONDS = 60         # How long a silent device stays in the list
+FORGET_SWEEPS = 3           # Forget a device after this many laps without hearing it
 MONITOR_MODE = 803          # The number the kernel uses for a monitor mode interface
 NO_SIGNAL = -100            # Stands in for a driver that does not report signal strength
 
@@ -38,6 +38,7 @@ NO_SIGNAL = -100            # Stands in for a driver that does not report signal
 
 devices = {}                # Every device we can hear, keyed by its MAC address
 currentChannel = 0          # The channel we are listening on right now
+forgetSeconds = 60          # How long a silent device stays, worked out from the lap time
 frameCount = 0              # How many frames we have heard since the program started
 
 
@@ -124,7 +125,7 @@ def forgetSilentDevices():
   now = time.time()                               # Read the clock once
   for mac in list(devices.keys()):                # Walk a copy so we can delete while looping
     silentFor = now - devices[mac]["lastSeen"]    # How long since we last heard this one?
-    if silentFor > FORGET_SECONDS:                # Has it been quiet for too long?
+    if silentFor > forgetSeconds:                 # Has it been quiet for too long?
       del devices[mac]                            # Forget it, it has left the area
 
 
@@ -212,6 +213,28 @@ def readChannelLine(line):
   return channel                                  # Hand back the finished record
 
 
+def madeUpChannel(below, frequency):
+  channel = {}                                    # Start an empty record
+  channel["freq"] = frequency                     # The frequency we will tune to
+  channel["number"] = below["number"] + (frequency - below["freq"]) // 5
+  return channel                                  # Hand back the finished record
+
+
+def fillInGaps(channels):
+  fine = []                                       # The longer list we are building up
+  for i in range(len(channels) - 1):              # For each channel except the last one
+    here = channels[i]                            # The channel we are standing on
+    after = channels[i + 1]                       # The next one the card told us about
+    fine.append(here)                             # Keep the real channel itself
+    if after["freq"] - here["freq"] != 20: continue   # Only the 20 MHz gaps get filled in
+    frequency = here["freq"] + 5                      # Start one small step above this one
+    while frequency < after["freq"]:                  # Until we reach the next real channel
+      fine.append(madeUpChannel(here, frequency))     # Add a step the card never mentioned
+      frequency = frequency + 5                       # Move up another 5 MHz
+  fine.append(channels[-1])                       # Keep the last real channel too
+  return fine                                     # Hand back the filled in list
+
+
 def readChannelList(interface):
   phy = readSystemFile("/sys/class/net/" + interface + "/phy80211/name")
   output = readCommand(["iw", "phy", phy, "info"])   # Ask the driver what this card can tune to
@@ -225,7 +248,7 @@ def readChannelList(interface):
     if channel["freq"] in frequencies: continue      # Have we already got this one?
     frequencies.append(channel["freq"])              # Note that we have it now
     channels.append(channel)                         # Keep it
-  return channels                                    # Hand back every channel this card can use
+  return fillInGaps(channels)                        # Fill the gaps and hand the whole lot back
 
 
 def tuneTo(interface, frequency):
@@ -396,6 +419,8 @@ def run(screen, interface, channels):
 
 
 def main():
+  global forgetSeconds                                  # Worked out once the channel list is known
+
   if len(sys.argv) != 2:                                # Did the user forget the interface name?
     print("Usage: sudo %s <interface>" % sys.argv[0])
     print("Example: sudo %s wlan0" % sys.argv[0])
@@ -420,7 +445,9 @@ def main():
     if not hoppingWorks(interface, channels):           # Will the card actually change channel?
       printStuckHelp(interface, readTunedFrequency(interface))
       return 1
-    print("Listening on %d channels." % len(channels))
+    sweepSeconds = len(channels) * DWELL_SECONDS        # How long one lap of the band takes
+    forgetSeconds = sweepSeconds * FORGET_SWEEPS        # Give a device a few laps to turn up
+    print("Listening on %d channels, %d seconds a lap." % (len(channels), sweepSeconds))
     curses.wrapper(run, interface, channels)            # Hand the terminal over to the display
   except KeyboardInterrupt:
     pass                                                # Control-C is a normal way to stop

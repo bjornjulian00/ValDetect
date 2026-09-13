@@ -58,17 +58,24 @@ At startup it asks your card which channels it can tune to, and walks every one
 of them. That includes the DFS channels in the middle of the 5GHz band, where a
 lot of access points live, and the 6GHz band if your card has it.
 
+It then fills in the gaps. The 5GHz band is normally listed in steps of four
+channels, because a 20 MHz channel takes up four channel numbers. Nothing stops
+a router being set to one of the numbers in between, so every 5 MHz step gets
+listened to as well. A box on channel 53 gets heard on channel 53.
+
 Channels it only skips are the ones your country switches off entirely. Channels
 marked "no IR" are kept, because that rule is about transmitting and we never
-transmit.
+transmit. The gaps between bands are left alone, so it does not waste time
+listening to frequencies no card can use.
 
-It listens to each channel for a quarter of a second, so a dual band card takes
-about ten seconds to get all the way round. A device only appears once its
-channel comes back around, so give it a full lap before believing the list.
-`DWELL_SECONDS` at the top of the file is the knob if you want to trade accuracy
-for speed.
+That comes at a price. A dual band card ends up with about 110 channels to walk
+instead of 40, so a full lap takes somewhere near half a minute rather than ten
+seconds. Give it a full lap before believing the list. `DWELL_SECONDS` at the top
+of the file is the knob if you would rather have speed.
 
-Devices you have not heard from in a minute are forgotten.
+A device is forgotten after three laps without hearing from it, so the list does
+not churn just because a lap is slow. `FORGET_SWEEPS` sets how forgiving that is.
+The program prints its lap time at startup.
 
 ## Not built yet
 
