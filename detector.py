@@ -185,6 +185,7 @@ def isMonitorMode(interface):
 
 
 def startMonitorMode(interface):
+  runCommand(["nmcli", "device", "disconnect", interface])             # Drop any live connection
   runCommand(["nmcli", "device", "set", interface, "managed", "no"])   # Ask NetworkManager to let go
   runCommand(["ip", "link", "set", interface, "down"])                 # It only changes while down
   runCommand(["iw", "dev", interface, "set", "type", "monitor"])       # Switch it to monitor mode
@@ -232,6 +233,25 @@ def tuneTo(interface, frequency):
   return runCommand(command)                      # Ask the card to listen on this frequency
 
 
+def readTunedFrequency(interface):
+  output = readCommand(["iw", "dev", interface, "info"])   # Ask the card where it actually is
+  for line in output.splitlines():                         # For each line it printed back
+    parts = line.split()                                   # Split the line into pieces
+    if len(parts) < 3: continue                            # Too short to be the channel line?
+    if parts[0] != "channel": continue                     # Is not the channel line?
+    return int(parts[2].strip("("))                        # "channel 44 (5220 MHz)" holds the MHz
+  return 0                                                 # The card did not tell us
+
+
+def hoppingWorks(interface, channels):
+  startedOn = readTunedFrequency(interface)       # Where the card is sitting before we touch it
+  for channel in channels:                        # Look for any channel it is not already on
+    if channel["freq"] == startedOn: continue     # Skip the one it is already tuned to
+    tuneTo(interface, channel["freq"])            # Ask it to move there
+    if readTunedFrequency(interface) == channel["freq"]: return True   # It moved, so we are fine
+  return False                                    # It would not leave the channel it started on
+
+
 # ---- Display -------------------------------------------------------------
 
 def useTerminalColours():
@@ -267,10 +287,10 @@ def drawLine(screen, row, text):
   screen.addstr(row, 0, text[:width - 1])         # Draw it, cut short so it fits the width
 
 
-def drawTitle(screen, channel):
+def drawTitle(screen):
   heard = "{:,}".format(frameCount)               # Put commas in the number so it reads easily
   title = "=== Device Detector ===   channel %-3d   %d devices   %s frames" % (
-          channel, len(devices), heard)
+          currentChannel, len(devices), heard)
   drawLine(screen, 0, title)                      # Draw the title on the top line
   drawLine(screen, 1, "[WiFi]")                   # Draw the tab bar underneath it
 
@@ -289,9 +309,9 @@ def drawDevice(screen, row, device):
   drawLine(screen, row, line)                     # Draw the whole row in one go
 
 
-def drawScreen(screen, channel):
+def drawScreen(screen):
   screen.erase()                                  # Empty the screen
-  drawTitle(screen, channel)                      # Add the title and the tab bar
+  drawTitle(screen)                               # Add the title and the tab bar
   drawHeader(screen)                              # Add the column names
   row = 4                                         # The first device goes on the fifth line
   for device in sortedDevices():                  # For each device, strongest signal first
@@ -309,8 +329,7 @@ def readKey(screen):
 # ---- Startup checks ------------------------------------------------------
 
 def isRoot():
-  if os.geteuid() == 0: return True               # User id zero is root
-  return False                                    # Anyone else cannot change modes or capture
+  return os.geteuid() == 0                        # Only root can change modes or capture frames
 
 
 def interfaceExists(interface):
@@ -322,14 +341,19 @@ def isWifiInterface(interface):
 
 
 def printMonitorHelp(interface):
-  print("Could not put %s into monitor mode." % interface)
+  print("Could not put %s into monitor mode. Some cards cannot do it." % interface)
+  print("Check whether yours can with:  iw phy | grep -A6 'Supported interface modes'")
+
+
+def printStuckHelp(interface, frequency):
+  print("%s will not change channel. It is stuck on %d MHz." % (interface, frequency))
   print("")
-  print("Some cards cannot do it at all. If you think yours can, try by hand:")
+  print("A wifi card has one radio, so it can only be on one channel at a time.")
+  print("Something else is still holding it there. Look for another interface")
+  print("sharing the same chip, and for wpa_supplicant still running:")
   print("")
-  print("    sudo nmcli device set %s managed no" % interface)
-  print("    sudo ip link set %s down" % interface)
-  print("    sudo iw dev %s set type monitor" % interface)
-  print("    sudo ip link set %s up" % interface)
+  print("    iw dev")
+  print("    sudo systemctl stop wpa_supplicant")
 
 
 def checksPassed(interface):
@@ -367,7 +391,7 @@ def run(screen, interface, channels):
       sniff(opened_socket=sniffSocket, prn=handleFrame, # Listen for one dwell period
             timeout=DWELL_SECONDS, store=0)
     forgetSilentDevices()                               # Drop devices we have not heard lately
-    drawScreen(screen, currentChannel)                  # Redraw the whole table
+    drawScreen(screen)                                  # Redraw the whole table
     if readKey(screen) == "quit": return                # Stop if the user pressed q
 
 
@@ -393,6 +417,10 @@ def main():
     if len(channels) == 0:                              # Did the driver name no channels at all?
       print("The driver reported no usable channels for %s." % interface)
       return 1
+    if not hoppingWorks(interface, channels):           # Will the card actually change channel?
+      printStuckHelp(interface, readTunedFrequency(interface))
+      return 1
+    print("Listening on %d channels." % len(channels))
     curses.wrapper(run, interface, channels)            # Hand the terminal over to the display
   except KeyboardInterrupt:
     pass                                                # Control-C is a normal way to stop
