@@ -5,8 +5,11 @@ A terminal tool that shows you the wireless devices around you.
 It listens to wifi frames on a monitor mode interface and lists every device it
 hears, looking up the maker of each one from its MAC address.
 
-It is completely passive. It only ever listens. It never transmits, and it never
-changes your network settings.
+The radio never transmits. It only ever listens to what is already in the air.
+
+It does put your wifi card into monitor mode when it starts, and puts it back the
+way it found it when you quit. If the card was already in monitor mode, it leaves
+it alone on the way out.
 
 ## Install
 
@@ -16,10 +19,10 @@ changes your network settings.
 
     sudo ./detector.py wlan0
 
-The interface must already be in monitor mode. If it is not, the program prints
-the exact commands you need and exits without touching anything.
+Press `q` to quit. Control-C works too, and puts your card back either way.
 
-Press `q` to quit.
+While it runs, that card is not on the network. NetworkManager is told to leave
+it alone, and told to take it back when you quit.
 
 ## What you see
 
@@ -49,9 +52,23 @@ The frame count in the title is a sign of life. If it is climbing, you are
 definitely hearing the air. If it stays at zero, the problem is your capture
 setup, not an empty room.
 
-The program walks every channel in turn, listening to each for a quarter of a
-second, so a device only appears once its channel comes back around. Devices you
-have not heard from in a minute are forgotten.
+## Channels
+
+At startup it asks your card which channels it can tune to, and walks every one
+of them. That includes the DFS channels in the middle of the 5GHz band, where a
+lot of access points live, and the 6GHz band if your card has it.
+
+Channels it only skips are the ones your country switches off entirely. Channels
+marked "no IR" are kept, because that rule is about transmitting and we never
+transmit.
+
+It listens to each channel for a quarter of a second, so a dual band card takes
+about ten seconds to get all the way round. A device only appears once its
+channel comes back around, so give it a full lap before believing the list.
+`DWELL_SECONDS` at the top of the file is the knob if you want to trade accuracy
+for speed.
+
+Devices you have not heard from in a minute are forgotten.
 
 ## Not built yet
 

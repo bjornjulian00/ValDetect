@@ -5,8 +5,11 @@ Device Detector - see the wireless devices around you.
 Listens to wifi frames on a monitor mode interface and lists every device it
 hears, with the maker of each device looked up from its MAC address.
 
-This program is completely passive. It only ever listens. It never transmits,
-and it never changes your network settings.
+The radio never transmits. This program only ever listens to what is already
+in the air around you.
+
+It does put your wifi card into monitor mode when it starts, and puts it back
+the way it found it when you quit.
 
 Usage:  sudo ./detector.py wlan0
 """
@@ -25,10 +28,6 @@ from scapy.sendrecv import sniff
 
 # ---- Configuration -------------------------------------------------------
 
-CHANNELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,    # The 2.4GHz channels
-            36, 40, 44, 48,                               # The low 5GHz channels
-            149, 153, 157, 161, 165]                      # The high 5GHz channels
-
 DWELL_SECONDS = 0.25        # How long we listen on each channel before moving on
 FORGET_SECONDS = 60         # How long a silent device stays in the list
 MONITOR_MODE = 803          # The number the kernel uses for a monitor mode interface
@@ -40,6 +39,32 @@ NO_SIGNAL = -100            # Stands in for a driver that does not report signal
 devices = {}                # Every device we can hear, keyed by its MAC address
 currentChannel = 0          # The channel we are listening on right now
 frameCount = 0              # How many frames we have heard since the program started
+
+
+# ---- Running commands ----------------------------------------------------
+
+def runCommand(command):
+  try:
+    result = subprocess.run(command, capture_output=True)  # Run it, keeping its output quiet
+  except FileNotFoundError:
+    return False                                           # That program is not installed here
+  if result.returncode != 0: return False                  # It ran, but it did not work
+  return True                                              # It worked
+
+
+def readCommand(command):
+  try:
+    result = subprocess.run(command, capture_output=True)  # Run it and keep hold of the output
+  except FileNotFoundError:
+    return ""                                              # That program is not installed here
+  return result.stdout.decode("utf-8", "replace")          # Hand back whatever it printed
+
+
+def readSystemFile(path):
+  systemFile = open(path)                         # Open the file the kernel keeps for us
+  contents = systemFile.read().strip()            # Read what is in it
+  systemFile.close()                              # Close it again
+  return contents                                 # Hand back the contents
 
 
 # ---- Identity ------------------------------------------------------------
@@ -151,24 +176,70 @@ def handleFrame(frame):
     rememberClient(mac, signal)                   # Everything else came from a client device
 
 
+# ---- Monitor mode --------------------------------------------------------
+
+def isMonitorMode(interface):
+  number = readSystemFile("/sys/class/net/" + interface + "/type")
+  if int(number) == MONITOR_MODE: return True     # 803 means the card is in monitor mode
+  return False                                    # Any other number means an ordinary mode
+
+
+def startMonitorMode(interface):
+  runCommand(["nmcli", "device", "set", interface, "managed", "no"])   # Ask NetworkManager to let go
+  runCommand(["ip", "link", "set", interface, "down"])                 # It only changes while down
+  runCommand(["iw", "dev", interface, "set", "type", "monitor"])       # Switch it to monitor mode
+  runCommand(["ip", "link", "set", interface, "up"])                   # Bring it back up to listen
+  return isMonitorMode(interface)                                      # Check it really worked
+
+
+def stopMonitorMode(interface):
+  runCommand(["ip", "link", "set", interface, "down"])                 # It only changes while down
+  runCommand(["iw", "dev", interface, "set", "type", "managed"])       # Switch it back to normal
+  runCommand(["ip", "link", "set", interface, "up"])                   # Bring it back up
+  runCommand(["nmcli", "device", "set", interface, "managed", "yes"])  # Give it to NetworkManager
+
+
 # ---- Channel hopping -----------------------------------------------------
 
-def setChannel(interface, channel):
-  command = ["iw", "dev", interface, "set", "channel", str(channel)]
-  result = subprocess.run(command, capture_output=True)   # Ask the card to tune to this channel
-  if result.returncode != 0: return False                 # The card cannot use this channel
-  return True                                             # The card is now listening there
+def readChannelLine(line):
+  parts = line.split()                            # Split "* 5180 MHz [36] (23.0 dBm)" into pieces
+  if len(parts) < 4: return None                  # Too short to be a frequency line?
+  if not parts[3].startswith("["): return None    # Channel number is not where we expect it?
+  channel = {}                                    # Start an empty record
+  channel["freq"] = int(float(parts[1]))          # The frequency in MHz, which is what we tune to
+  channel["number"] = int(parts[3].strip("[]"))   # The channel number, which is what we show you
+  return channel                                  # Hand back the finished record
 
 
-def findWorkingChannels(interface):
-  working = []                                    # Start with an empty list
-  for channel in CHANNELS:                        # For each channel we would like to use
-    if setChannel(interface, channel):            # Can this card actually tune to it?
-      working.append(channel)                     # Keep it
-  return working                                  # Hand back only the channels that work
+def readChannelList(interface):
+  phy = readSystemFile("/sys/class/net/" + interface + "/phy80211/name")
+  output = readCommand(["iw", "phy", phy, "info"])   # Ask the driver what this card can tune to
+  channels = []                                      # Start with an empty list
+  frequencies = []                                   # The frequencies we have already added
+  for line in output.splitlines():                   # For each line the driver printed
+    if "MHz [" not in line: continue                 # Is not a frequency line?
+    if "disabled" in line: continue                  # Is switched off where we are?
+    channel = readChannelLine(line)                  # Pull the two numbers out of the line
+    if channel is None: continue                     # Could we not make sense of the line?
+    if channel["freq"] in frequencies: continue      # Have we already got this one?
+    frequencies.append(channel["freq"])              # Note that we have it now
+    channels.append(channel)                         # Keep it
+  return channels                                    # Hand back every channel this card can use
+
+
+def tuneTo(interface, frequency):
+  command = ["iw", "dev", interface, "set", "freq", str(frequency)]
+  return runCommand(command)                      # Ask the card to listen on this frequency
 
 
 # ---- Display -------------------------------------------------------------
+
+def useTerminalColours():
+  try:
+    curses.use_default_colors()                   # Draw on the terminal's own background, not black
+  except curses.error:
+    pass                                          # Some terminals have no colours at all, never mind
+
 
 def cleanText(text):
   clean = ""                                      # Start with an empty string
@@ -239,49 +310,42 @@ def readKey(screen):
 
 def isRoot():
   if os.geteuid() == 0: return True               # User id zero is root
-  return False                                    # Anyone else cannot open a capture socket
+  return False                                    # Anyone else cannot change modes or capture
 
 
 def interfaceExists(interface):
   return os.path.isdir("/sys/class/net/" + interface)   # The kernel makes a folder per interface
 
 
-def isMonitorMode(interface):
-  path = "/sys/class/net/" + interface + "/type"  # The kernel writes the mode number in here
-  typeFile = open(path)                           # Open that file
-  number = typeFile.read().strip()                # Read the number out of it
-  typeFile.close()                                # Close it again
-  if int(number) == MONITOR_MODE: return True     # 803 means the card is in monitor mode
-  return False                                    # Any other number means a normal mode
+def isWifiInterface(interface):
+  return os.path.isdir("/sys/class/net/" + interface + "/phy80211")  # Only wifi cards have this
 
 
 def printMonitorHelp(interface):
-  print("Interface %s is not in monitor mode." % interface)
+  print("Could not put %s into monitor mode." % interface)
   print("")
-  print("Put it into monitor mode with these commands, then run this again:")
+  print("Some cards cannot do it at all. If you think yours can, try by hand:")
   print("")
-  print("    sudo airmon-ng check kill")
+  print("    sudo nmcli device set %s managed no" % interface)
   print("    sudo ip link set %s down" % interface)
   print("    sudo iw dev %s set type monitor" % interface)
   print("    sudo ip link set %s up" % interface)
-  print("")
-  print("The first command stops NetworkManager, which fights monitor mode.")
-  print("This program will not change your settings for you, on purpose.")
 
 
 def checksPassed(interface):
-  if not isRoot():                                          # Are we running as an ordinary user?
-    print("Capturing wifi frames needs root.")
+  if not isRoot():                                        # Are we running as an ordinary user?
+    print("Changing wifi modes and capturing frames both need root.")
     print("Try again with: sudo %s %s" % (sys.argv[0], interface))
     return False
-  if not interfaceExists(interface):                        # Is there no such interface?
+  if not interfaceExists(interface):                      # Is there no such interface?
     print("This machine has no interface called %s." % interface)
     print("List the ones you do have with: ip link")
     return False
-  if not isMonitorMode(interface):                          # Is it in the wrong mode?
-    printMonitorHelp(interface)
+  if not isWifiInterface(interface):                      # Is it a network card but not a wifi one?
+    print("%s is not a wifi interface." % interface)
+    print("List your wifi interfaces with: iw dev")
     return False
-  return True                                               # Everything we need is ready
+  return True                                             # Everything we need is ready
 
 
 # ---- Main loop -----------------------------------------------------------
@@ -291,15 +355,17 @@ def run(screen, interface, channels):
 
   curses.curs_set(0)                                    # Hide the blinking cursor
   screen.nodelay(True)                                  # Do not sit waiting for key presses
+  useTerminalColours()                                  # Leave the terminal looking how it looks
   sniffSocket = conf.L2listen(iface=interface)          # Open one capture socket for the whole run
   channelIndex = 0                                      # Start at the first channel in the list
 
   while True:
-    currentChannel = channels[channelIndex]             # Pick the channel to listen on
+    channel = channels[channelIndex]                    # Pick the channel to listen on
     channelIndex = (channelIndex + 1) % len(channels)   # Step to the next one for next time
-    setChannel(interface, currentChannel)               # Tune the card to it
-    sniff(opened_socket=sniffSocket, prn=handleFrame,   # Listen for one dwell period
-          timeout=DWELL_SECONDS, store=0)
+    if tuneTo(interface, channel["freq"]):              # Could the card tune to this channel?
+      currentChannel = channel["number"]                # Remember it so frames get tagged right
+      sniff(opened_socket=sniffSocket, prn=handleFrame, # Listen for one dwell period
+            timeout=DWELL_SECONDS, store=0)
     forgetSilentDevices()                               # Drop devices we have not heard lately
     drawScreen(screen, currentChannel)                  # Redraw the whole table
     if readKey(screen) == "quit": return                # Stop if the user pressed q
@@ -311,16 +377,30 @@ def main():
     print("Example: sudo %s wlan0" % sys.argv[0])
     return 1
 
-  interface = sys.argv[1]                               # The monitor mode interface to listen on
+  interface = sys.argv[1]                               # The wifi interface to listen on
   if not checksPassed(interface): return 1              # Stop here if anything is not ready
 
-  print("Checking which channels this card supports...")
-  channels = findWorkingChannels(interface)             # Try every channel once, keep the good ones
-  if len(channels) == 0:                                # Could the card not tune to any of them?
-    print("This card would not tune to any of the channels we know about.")
-    return 1
+  weChangedTheMode = False                              # Remember if we have anything to undo later
+  if not isMonitorMode(interface):                      # Is the card still in its ordinary mode?
+    print("Putting %s into monitor mode..." % interface)
+    if not startMonitorMode(interface):                 # Did the switch not work?
+      printMonitorHelp(interface)
+      return 1
+    weChangedTheMode = True                             # We must put it back when we are done
 
-  curses.wrapper(run, interface, channels)              # Hand the terminal over to the display
+  try:
+    channels = readChannelList(interface)               # Ask the card what it can listen to
+    if len(channels) == 0:                              # Did the driver name no channels at all?
+      print("The driver reported no usable channels for %s." % interface)
+      return 1
+    curses.wrapper(run, interface, channels)            # Hand the terminal over to the display
+  except KeyboardInterrupt:
+    pass                                                # Control-C is a normal way to stop
+  finally:
+    if weChangedTheMode:                                # Did we change the card when we started?
+      print("Putting %s back to normal..." % interface)
+      stopMonitorMode(interface)                        # Put it back the way we found it
+
   return 0
 
 
