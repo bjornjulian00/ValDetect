@@ -38,16 +38,18 @@ things back. Then:
 ## What you see
 
 ```
-=== Device Detector ===   channel 44    5 devices   18,472 frames
-[WiFi]
+=== Device Detector ===   channel 44    7 devices   18,472 frames
+[WiFi]   from row 1   arrow and page keys scroll, home goes back
 
-SIGNAL TYPE   VENDOR                           MAC                CH  SSID
- -45   AP     Cisco Systems, Inc               a4:5e:60:11:22:33  6   MyNetwork
- -52   CLIENT Apple, Inc.                      3c:22:fb:aa:bb:cc  6
- -67   CLIENT (randomized)                     7a:11:22:33:44:55  11
- -81   AP     TP-LINK TECHNOLOGIES CO.,LTD.    b0:4e:26:99:88:77  44  Guest Network
-   ?   CLIENT Raspberry Pi Trading Ltd         dc:a6:32:00:00:03  1
+SIGNAL TYPE   VENDOR                                MAC                CH  SSID
+ -40   CLIENT Cisco Systems, Inc                    3c:22:fb:00:00:00  6   Net0
+ -47   AP     Apple, Inc.                           3c:22:fb:00:00:01  7   Net1
+ -54   CLIENT (randomized)                          3c:22:fb:00:00:02  8   Net2
+ -61   AP     TP-LINK TECHNOLOGIES CO.,LTD.         3c:22:fb:00:00:03  9   Net3
 ```
+
+Up and down move one row, page up and page down move ten, home goes back to the
+top. There is usually far more in the air than fits on a screen.
 
 `AP` is an access point, something bolted to a wall. `CLIENT` is everything else,
 usually a phone or a laptop belonging to a person.
@@ -63,6 +65,20 @@ and those sort to the bottom.
 The frame count in the title is a sign of life. If it is climbing, you are
 definitely hearing the air. If it stays at zero, the problem is your capture
 setup, not an empty room.
+
+## Junk frames
+
+Radio is noisy, and a frame that arrives damaged still arrives. The radiotap
+header carries a flag saying the checksum failed, and anything carrying it is
+thrown away unread, because nothing inside a corrupted frame can be believed.
+Frames whose sender address is all zeros go the same way: that is not an address,
+it is what is left when a frame is mangled. Without those two checks they turn up
+as devices made by Xerox, which owns the all-zero block, and as network names
+full of replacement characters.
+
+Names are checked as well. A name longer than the standard allows, or one whose
+bytes are not valid text, is refused and the device keeps whatever good name it
+already had. Real names in other alphabets come through fine.
 
 ## Why it makes its own interface
 

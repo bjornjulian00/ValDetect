@@ -20,13 +20,17 @@ MONITOR_MODE = 803          # The number the kernel uses for a monitor mode inte
 SUPPLICANT = "wpa_supplicant"   # The service that keeps hold of the radio if we let it
 MONITOR_NAME = "mon0"       # The name of the monitor interface we make for ourselves
 NO_SIGNAL = -100            # Stands in for a driver that does not report signal strength
-ROW = "%-6s %-6s %-32s %-18s %-3s %s"   # One column shape for the header and every device row
+ROW = "%-6s %-6s %-37s %-18s %-3s %s"   # One column shape for the header and every device row
+BAD_FCS = 0x40              # The radiotap flag meaning the frame arrived corrupted
+NO_ADDRESS = "00:00:00:00:00:00"   # What a mangled frame leaves where an address should be
+SCROLL_PAGE = 10            # How many rows the page keys move at a time
 
 
 # ---- Shared state --------------------------------------------------------
 
 devices = {}                # Every device we can hear, keyed by its MAC address
 currentChannel = 0          # The channel we are listening on right now
+scrollTop = 0               # How many devices we have scrolled down past
 forgetSeconds = 60          # How long a silent device stays, worked out from the lap time
 madeMonitor = False         # Whether we owe the card the removal of our monitor interface
 stoppedSupplicant = False   # Whether we owe wpa_supplicant a restart
@@ -142,6 +146,13 @@ def readSignal(frame):
   return signal                                       # Signal level in dBm, always negative
 
 
+def hasBadChecksum(frame):
+  if not frame.haslayer(RadioTap): return False   # No radiotap header to tell us either way
+  flags = frame.Flags                             # The radiotap flags, if the driver sent any
+  if flags is None: return False                  # The driver did not say, so let it through
+  return (int(flags) & BAD_FCS) != 0              # This bit means the frame arrived corrupted
+
+
 def isAccessPoint(frame):
   if frame.type != 0: return False                # Is not a management frame?
   if frame.subtype == 8: return True              # Beacon, only access points send these
@@ -154,16 +165,21 @@ def readSsid(frame):
   element = frame[Dot11Elt]                       # The first element is the one we want
   if element.ID != 0: return ""                   # Element zero holds the name, others do not
   if element.info == b"": return ""               # Hidden networks send an empty name
-  return element.info.decode("utf-8", "replace")  # Turn the raw bytes into readable text
+  if len(element.info) > 32: return ""            # A network name cannot be longer than this
+  name = element.info.decode("utf-8", "replace")  # Turn the raw bytes into readable text
+  if "\ufffd" in name: return ""                  # Bytes that are not text mean a mangled frame
+  return name                                     # A name we can believe
 
 
 def handleFrame(frame):
   global frameCount                               # A sign of life, so we count every frame
   frameCount = frameCount + 1                     # Count it before we decide whether to ignore it
   if not frame.haslayer(Dot11): return            # Is not a wifi frame?
+  if hasBadChecksum(frame): return                # Arrived corrupted, so nothing in it is true
   if frame.type == 1: return                      # Is a control frame? It has no sender address
   mac = frame.addr2                               # Address two is always the transmitter
   if mac is None: return                          # Has no transmitter address?
+  if mac == NO_ADDRESS: return                    # All zeros is not an address, the frame is junk
   signal = readSignal(frame)                      # Find out how strong the frame was
   if isAccessPoint(frame):                        # Did an access point send this frame?
     rememberAccessPoint(mac, readSsid(frame), signal)
@@ -317,12 +333,19 @@ def drawLine(screen, row, text):
   screen.addstr(row, 0, text[:width - 1])         # Draw it, cut short so it fits the width
 
 
+def clampScroll():
+  global scrollTop                                # We pull it back when it has gone too far
+  if scrollTop > len(devices) - 1: scrollTop = len(devices) - 1   # Not past the last device
+  if scrollTop < 0: scrollTop = 0                                 # Not above the first one
+
+
 def drawTitle(screen):
   heard = "{:,}".format(frameCount)               # Put commas in the number so it reads easily
   title = "=== Device Detector ===   channel %-3d   %d devices   %s frames" % (
           currentChannel, len(devices), heard)
   drawLine(screen, 0, title)                      # Draw the title on the top line
-  drawLine(screen, 1, "[WiFi]")                   # Draw the tab bar underneath it
+  drawLine(screen, 1, "[WiFi]   from row %d   arrow and page keys scroll, home goes back" % (
+          scrollTop + 1))                         # Draw the tab bar and where we are in the list
 
 
 def drawHeader(screen):
@@ -331,7 +354,7 @@ def drawHeader(screen):
 
 def drawDevice(screen, row, device):
   signal = signalText(device["signal"])           # Turn the signal level into something readable
-  vendor = cleanText(device["vendor"])[:32]       # Cut the maker name down to its column width
+  vendor = cleanText(device["vendor"])[:37]       # Cut the maker name down to its column width
   ssid = cleanText(device["ssid"])[:32]           # Cut the network name down to its column width
   drawLine(screen, row, ROW % (signal, device["type"], vendor,
                                device["mac"], device["channel"], ssid))
@@ -339,19 +362,26 @@ def drawDevice(screen, row, device):
 
 def drawScreen(screen):
   screen.erase()                                  # Empty the screen
+  clampScroll()                                   # Devices come and go, so check we are still in range
   drawTitle(screen)                               # Add the title and the tab bar
   drawHeader(screen)                              # Add the column names
   row = 4                                         # The first device goes on the fifth line
-  for device in sortedDevices():                  # For each device, strongest signal first
+  for device in sortedDevices()[scrollTop:]:      # Skip whatever we have scrolled down past
     drawDevice(screen, row, device)               # Draw it on its own line
     row = row + 1                                 # Move down ready for the next one
   screen.refresh()                                # Write everything to the terminal
 
 
 def readKey(screen):
+  global scrollTop                                # The arrow and page keys move it
   key = screen.getch()                            # Read a key press, or -1 if there was none
   while key != -1:                                # Work through everything that has piled up
     if key == ord("q"): return "quit"             # The q key means stop the program
+    if key == curses.KEY_UP: scrollTop = scrollTop - 1        # One row back up the list
+    if key == curses.KEY_DOWN: scrollTop = scrollTop + 1      # One row further down it
+    if key == curses.KEY_PPAGE: scrollTop = scrollTop - SCROLL_PAGE   # A chunk back up
+    if key == curses.KEY_NPAGE: scrollTop = scrollTop + SCROLL_PAGE   # A chunk further down
+    if key == curses.KEY_HOME: scrollTop = 0                  # Straight back to the strongest
     key = screen.getch()                          # Whatever that was, look at the next one
   return "none"                                   # Nothing left waiting, so carry on
 
