@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """
-Hop test - find out what is really happening when the detector only ever hears
-one channel.
+Hop test - find a way to make this card actually change channel.
 
-Some drivers accept a channel change while the interface is up, write it into
-the kernel's records, and never actually retune the radio. The kernel then
-reports the channel you asked for while the hardware sits where it was. That
-looks exactly like a working program that hears nothing.
+Some drivers accept a channel change, write it into the kernel's records, and
+never retune the radio. The kernel then reports the channel you asked for while
+the hardware sits where its last connection left it. That looks exactly like a
+working program that hears nothing.
 
-So this tests each channel twice. Once by asking while the interface is up, and
-once by taking the interface down, asking, and bringing it back up. If the
-second table finds frames where the first found none, the driver needs the
-interface bounced around every channel change.
+Asking while the interface is down does not work at all, so this tries the three
+sequences that are left, and lets the frame counts say which one the driver
+wants. If none of them find frames away from one channel, this card cannot hop
+in monitor mode and no amount of software will make it.
 
 Usage:  sudo ./hoptest.py wlo1
 """
 
+import os
 import sys
 
 import detector
@@ -27,6 +27,7 @@ from scapy.sendrecv import sniff
 
 LISTEN_SECONDS = 1.0              # How long to listen on each channel before judging it
 TEST_CHANNELS = [1, 6, 11, 36, 44, 48]   # A spread of channels, enough to show the pattern
+OUR_MONITOR = "mon0"              # The name we give a monitor interface we make ourselves
 
 
 # ---- Counting ------------------------------------------------------------
@@ -50,26 +51,25 @@ def startCounting():
   del senders[:]                                  # No devices heard on this channel yet
 
 
+# ---- The three ways to ask -----------------------------------------------
+
+def tuneTheCard(interface, frequency, way):
+  if way == "ask":                                          # Simply ask, the way we do now
+    detector.tuneTo(interface, frequency)
+  if way == "bounce":                                       # Ask, then make the firmware reload
+    detector.tuneTo(interface, frequency)                   # The records now hold the new channel
+    detector.runCommand(["ip", "link", "set", interface, "down"])   # Make the radio let go
+    detector.runCommand(["ip", "link", "set", interface, "up"])     # Coming up reloads the records
+  if way == "ownvif":                                       # Ask on an interface we made ourselves
+    detector.tuneTo(interface, frequency)
+
+
 # ---- Testing one channel -------------------------------------------------
 
-def tuneWhileUp(interface, frequency):
-  detector.tuneTo(interface, frequency)           # Just ask, the way the detector does now
-
-
-def tuneWithBounce(interface, frequency):
-  detector.runCommand(["ip", "link", "set", interface, "down"])   # Take the interface down first
-  detector.tuneTo(interface, frequency)                           # Ask for the new channel
-  detector.runCommand(["ip", "link", "set", interface, "up"])     # Bring it back up to listen
-
-
-def testChannel(interface, channel, bounce):
+def testChannel(interface, channel, way):
   startCounting()                                 # Forget whatever the last channel did
   asked = channel["freq"]                         # Where we want the radio to go
-
-  if bounce:                                      # Are we testing the down and up way?
-    tuneWithBounce(interface, asked)              # Take it down, ask, bring it up
-  else:
-    tuneWhileUp(interface, asked)                 # Just ask while it is running
+  tuneTheCard(interface, asked, way)              # Ask for it, however we are asking this time
 
   actually = detector.readTunedFrequency(interface)   # What the kernel believes, which may be wrong
   sniffSocket = conf.L2listen(iface=interface)        # A fresh socket, in case the link bounced
@@ -80,10 +80,24 @@ def testChannel(interface, channel, bounce):
                                      frameCount, len(senders)))
 
 
-def testEveryChannel(interface, channels, bounce):
+def testEveryChannel(interface, channels, way):
   print("  CH     ASKED   ACTUALLY    FRAMES   DEVICES")
   for channel in channels:                        # Work through the short list one at a time
-    testChannel(interface, channel, bounce)       # Tune it the way we are testing, then listen
+    testChannel(interface, channel, way)          # Ask for it, listen, print what happened
+
+
+# ---- An interface of our own ---------------------------------------------
+
+def addOurMonitor(interface):
+  detector.runCommand(["ip", "link", "set", interface, "down"])   # Get the old one out of the way
+  detector.runCommand(["iw", "dev", interface, "interface", "add", OUR_MONITOR, "type", "monitor"])
+  detector.runCommand(["ip", "link", "set", OUR_MONITOR, "up"])   # Bring ours up to listen
+  return os.path.isdir("/sys/class/net/" + OUR_MONITOR)           # Did it actually appear?
+
+
+def removeOurMonitor(interface):
+  detector.runCommand(["iw", "dev", OUR_MONITOR, "del"])          # Take our interface away again
+  detector.runCommand(["ip", "link", "set", interface, "up"])     # Put the real one back up
 
 
 # ---- Main ----------------------------------------------------------------
@@ -105,7 +119,7 @@ def main():
   if not detector.checksPassed(interface): return 1     # Stop here if anything is not ready
 
   try:
-    if not detector.borrowCard(interface):              # Take the card the same way the detector does
+    if not detector.borrowCard(interface):              # Take the card the way the detector does
       detector.printMonitorHelp(interface)
       return 1
 
@@ -115,16 +129,24 @@ def main():
       return 1
 
     print("")
-    print("FIRST WAY: ask for the channel while the interface is up.")
-    testEveryChannel(interface, channels, False)
+    print("WAY ONE: ask while the interface is up. This is what the detector does.")
+    testEveryChannel(interface, channels, "ask")
 
     print("")
-    print("SECOND WAY: take the interface down, ask, bring it back up.")
-    testEveryChannel(interface, channels, True)
+    print("WAY TWO: ask while up, then take the interface down and back up.")
+    testEveryChannel(interface, channels, "bounce")
 
     print("")
-    print("If the second table found frames where the first found none, the")
-    print("driver will not retune while the interface is up.")
+    print("WAY THREE: put the card's own interface down and use one we made.")
+    if addOurMonitor(interface):                        # Could we make a second interface?
+      testEveryChannel(OUR_MONITOR, channels, "ownvif")
+      removeOurMonitor(interface)
+    else:
+      print("This card would not let us make a monitor interface of our own.")
+
+    print("")
+    print("Whichever table found frames on more than one channel is the way to go.")
+    print("If none of them did, this card cannot hop channels in monitor mode.")
   except KeyboardInterrupt:
     pass                                                # Control-C is a normal way to stop
   finally:
