@@ -31,6 +31,7 @@ from scapy.sendrecv import sniff
 DWELL_SECONDS = 0.25        # How long we listen on each channel before moving on
 FORGET_SWEEPS = 3           # Forget a device after this many laps without hearing it
 MONITOR_MODE = 803          # The number the kernel uses for a monitor mode interface
+SUPPLICANT = "wpa_supplicant"   # The service that keeps hold of the radio if we let it
 NO_SIGNAL = -100            # Stands in for a driver that does not report signal strength
 
 
@@ -39,6 +40,8 @@ NO_SIGNAL = -100            # Stands in for a driver that does not report signal
 devices = {}                # Every device we can hear, keyed by its MAC address
 currentChannel = 0          # The channel we are listening on right now
 forgetSeconds = 60          # How long a silent device stays, worked out from the lap time
+changedMode = False         # Whether we owe the card a switch back out of monitor mode
+stoppedSupplicant = False   # Whether we owe wpa_supplicant a restart
 frameCount = 0              # How many frames we have heard since the program started
 
 
@@ -179,6 +182,10 @@ def handleFrame(frame):
 
 # ---- Monitor mode --------------------------------------------------------
 
+def isServiceRunning(name):
+  return runCommand(["systemctl", "is-active", "--quiet", name])  # Zero exit means it is running
+
+
 def isMonitorMode(interface):
   number = readSystemFile("/sys/class/net/" + interface + "/type")
   if int(number) == MONITOR_MODE: return True     # 803 means the card is in monitor mode
@@ -198,8 +205,38 @@ def stopMonitorMode(interface):
   runCommand(["ip", "link", "set", interface, "down"])                 # It only changes while down
   runCommand(["iw", "dev", interface, "set", "type", "managed"])       # Switch it back to normal
   runCommand(["ip", "link", "set", interface, "up"])                   # Bring it back up
-  runCommand(["nmcli", "device", "set", interface, "managed", "yes"])  # Give it to NetworkManager
+
+
+def giveCardToNetworkManager(interface):
+  runCommand(["nmcli", "device", "set", interface, "managed", "yes"])  # Let it have this card again
   runCommand(["nmcli", "device", "connect", interface])                # Undo the earlier disconnect
+
+
+def borrowCard(interface):
+  global changedMode                              # We may owe the card a switch back
+  global stoppedSupplicant                        # We may owe wpa_supplicant a restart
+
+  if isServiceRunning(SUPPLICANT):                # Is wpa_supplicant holding the radio?
+    print("Stopping %s, it will not let go of the radio otherwise." % SUPPLICANT)
+    runCommand(["systemctl", "stop", SUPPLICANT]) # Stop it for as long as we are listening
+    stoppedSupplicant = True                      # Remember to start it again afterwards
+
+  if isMonitorMode(interface): return True        # Already in monitor mode, nothing left to do
+  print("Putting %s into monitor mode." % interface)
+  if not startMonitorMode(interface): return False    # The card would not go into monitor mode
+  changedMode = True                              # Remember to put the mode back
+  return True                                     # The card is ours for now
+
+
+def returnCard(interface):
+  if changedMode:                                 # Did we put the card into monitor mode?
+    print("Putting %s back to normal." % interface)
+    stopMonitorMode(interface)                    # Switch the mode back before anything else
+  if stoppedSupplicant:                           # Did we stop wpa_supplicant?
+    print("Starting %s again." % SUPPLICANT)
+    runCommand(["systemctl", "start", SUPPLICANT])   # Nothing can join a network without it
+  if changedMode:                                 # Only now is it worth reconnecting
+    giveCardToNetworkManager(interface)
 
 
 # ---- Channel hopping -----------------------------------------------------
@@ -212,28 +249,6 @@ def readChannelLine(line):
   channel["freq"] = int(float(parts[1]))          # The frequency in MHz, which is what we tune to
   channel["number"] = int(parts[3].strip("[]"))   # The channel number, which is what we show you
   return channel                                  # Hand back the finished record
-
-
-def madeUpChannel(below, frequency):
-  channel = {}                                    # Start an empty record
-  channel["freq"] = frequency                     # The frequency we will tune to
-  channel["number"] = below["number"] + (frequency - below["freq"]) // 5
-  return channel                                  # Hand back the finished record
-
-
-def fillInGaps(channels):
-  fine = []                                       # The longer list we are building up
-  for i in range(len(channels) - 1):              # For each channel except the last one
-    here = channels[i]                            # The channel we are standing on
-    after = channels[i + 1]                       # The next one the card told us about
-    fine.append(here)                             # Keep the real channel itself
-    if after["freq"] - here["freq"] != 20: continue   # Only the 20 MHz gaps get filled in
-    frequency = here["freq"] + 5                      # Start one small step above this one
-    while frequency < after["freq"]:                  # Until we reach the next real channel
-      fine.append(madeUpChannel(here, frequency))     # Add a step the card never mentioned
-      frequency = frequency + 5                       # Move up another 5 MHz
-  fine.append(channels[-1])                       # Keep the last real channel too
-  return fine                                     # Hand back the filled in list
 
 
 def readChannelList(interface):
@@ -249,7 +264,7 @@ def readChannelList(interface):
     if channel["freq"] in frequencies: continue      # Have we already got this one?
     frequencies.append(channel["freq"])              # Note that we have it now
     channels.append(channel)                         # Keep it
-  return fillInGaps(channels)                        # Fill the gaps and hand the whole lot back
+  return channels                                    # Hand back every channel this card can use
 
 
 def tuneTo(interface, frequency):
@@ -372,12 +387,11 @@ def printMonitorHelp(interface):
 def printStuckHelp(interface, frequency):
   print("%s will not change channel. It is stuck on %d MHz." % (interface, frequency))
   print("")
-  print("A wifi card has one radio, so it can only be on one channel at a time.")
-  print("Something else is still holding it there. Look for another interface")
-  print("sharing the same chip, and for wpa_supplicant still running:")
+  print("A wifi card has one radio, so it can only be on one channel at a time,")
+  print("and something is still holding it on that one. We already stopped")
+  print("wpa_supplicant, so look for another interface sharing the same chip:")
   print("")
   print("    iw dev")
-  print("    sudo systemctl stop wpa_supplicant")
 
 
 def checksPassed(interface):
@@ -430,35 +444,26 @@ def main():
   interface = sys.argv[1]                               # The wifi interface to listen on
   if not checksPassed(interface): return 1              # Stop here if anything is not ready
 
-  weChangedTheMode = False                              # Remember if we have anything to undo later
-  if not isMonitorMode(interface):                      # Is the card still in its ordinary mode?
-    print("Putting %s into monitor mode..." % interface)
-    if not startMonitorMode(interface):                 # Did the switch not work?
+  try:
+    if not borrowCard(interface):                       # Take the card off the system for a while
       printMonitorHelp(interface)
       return 1
-    weChangedTheMode = True                             # We must put it back when we are done
-
-  try:
-    wanted = readChannelList(interface)                 # Every channel we would like to walk
-    if len(wanted) == 0:                                # Did the driver name no channels at all?
+    channels = readChannelList(interface)               # Every channel this card says it has
+    if len(channels) == 0:                              # Did the driver name no channels at all?
       print("The driver reported no usable channels for %s." % interface)
       return 1
-    print("Trying %d channels to see which ones the card takes..." % len(wanted))
-    channels = findTunableChannels(interface, wanted)   # Keep only the ones it really tunes to
+    channels = findTunableChannels(interface, channels) # Keep only the ones it really tunes to
     if len(channels) < 2:                               # Would it not move off one channel?
       printStuckHelp(interface, readTunedFrequency(interface))
       return 1
     sweepSeconds = len(channels) * DWELL_SECONDS        # How long one lap of the band takes
     forgetSeconds = sweepSeconds * FORGET_SWEEPS        # Give a device a few laps to turn up
-    print("Listening on %d of %d channels, %d seconds a lap." % (
-          len(channels), len(wanted), sweepSeconds))
+    print("Listening on %d channels, %d seconds a lap." % (len(channels), sweepSeconds))
     curses.wrapper(run, interface, channels)            # Hand the terminal over to the display
   except KeyboardInterrupt:
     pass                                                # Control-C is a normal way to stop
   finally:
-    if weChangedTheMode:                                # Did we change the card when we started?
-      print("Putting %s back to normal..." % interface)
-      stopMonitorMode(interface)                        # Put it back the way we found it
+    returnCard(interface)                               # Put everything back the way we found it
 
   return 0
 

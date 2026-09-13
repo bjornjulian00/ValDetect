@@ -7,9 +7,10 @@ hears, looking up the maker of each one from its MAC address.
 
 The radio never transmits. It only ever listens to what is already in the air.
 
-It does put your wifi card into monitor mode when it starts, and puts it back the
-way it found it when you quit. If the card was already in monitor mode, it leaves
-it alone on the way out.
+It borrows your wifi card while it runs and gives it back when you quit. That
+means stopping wpa_supplicant, taking the card off NetworkManager, and switching
+it into monitor mode. On the way out it undoes exactly what it did, in reverse,
+and nothing it did not do: a card already in monitor mode is left that way.
 
 ## Install
 
@@ -21,8 +22,16 @@ it alone on the way out.
 
 Press `q` to quit. Control-C works too, and puts your card back either way.
 
-While it runs, that card is not on the network. NetworkManager is told to leave
-it alone, and told to take it back when you quit.
+**While it runs you have no wifi.** A card has one radio and can only be on one
+channel at a time, so anything still joined to a network pins it there. That is
+why wpa_supplicant has to stop: it holds the radio on its own and will not let go
+just because NetworkManager was asked nicely.
+
+If the program is killed outright rather than quitting, it never gets to put
+things back. Then:
+
+    sudo systemctl start wpa_supplicant
+    sudo nmcli device connect wlan0
 
 ## What you see
 
@@ -54,35 +63,26 @@ setup, not an empty room.
 
 ## Channels
 
-At startup it asks your card which channels it can tune to, and walks every one
-of them. That includes the DFS channels in the middle of the 5GHz band, where a
-lot of access points live, and the 6GHz band if your card has it.
+At startup it asks your card which channels it can tune to, then tries each one
+and keeps the ones the card really moves to, checked by reading the frequency
+back. It walks whatever survives. That includes the DFS channels in the middle of
+the 5GHz band, where a lot of access points live, and the 6GHz band if your card
+has it.
 
-It then fills in the gaps. The 5GHz band is normally listed in steps of four
-channels, because a 20 MHz channel takes up four channel numbers. Nothing stops
-a router being set to one of the numbers in between, so every 5 MHz step gets
-listened to as well. A box on channel 53 gets heard on channel 53.
-
-Channels it only skips are the ones your country switches off entirely. Channels
-marked "no IR" are kept, because that rule is about transmitting and we never
-transmit. The gaps between bands are left alone, so it does not waste time
-listening to frequencies no card can use.
-
-Not every card accepts the steps in between. The kernel checks a requested
-frequency against the list the card published, so a card that only published the
-standard centres will refuse the rest. At startup the program tries every channel
-once, keeps the ones the card really moves to, and tells you how many survived:
-
-    Listening on 40 of 116 channels, 10 seconds a lap.
-
-If those two numbers are far apart, your driver would not take the fine steps.
-Nothing is broken, and nothing is lost either, since the standard centres already
-cover the band. `DWELL_SECONDS` at the top of the file is the knob if you would
-rather have speed.
+It listens to each channel for a quarter of a second, so a dual band card takes
+around ten seconds to get all the way round. Give it a full lap before believing
+the list. `DWELL_SECONDS` at the top of the file is the knob if you want to trade
+accuracy for speed.
 
 A device is forgotten after three laps without hearing from it, so the list does
 not churn just because a lap is slow. `FORGET_SWEEPS` sets how forgiving that is.
-The program prints its lap time at startup.
+The program prints its channel count and lap time at startup.
+
+There is no point asking for channels in between the standard ones. The kernel
+checks a requested frequency against the list the card published and refuses
+anything else outright, so a router cannot host on one of those frequencies
+either. The standard centres are 20 MHz apart and each one hears 20 MHz, so they
+cover the band with nothing in between them to miss.
 
 ## Not built yet
 
