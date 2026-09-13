@@ -199,6 +199,7 @@ def stopMonitorMode(interface):
   runCommand(["iw", "dev", interface, "set", "type", "managed"])       # Switch it back to normal
   runCommand(["ip", "link", "set", interface, "up"])                   # Bring it back up
   runCommand(["nmcli", "device", "set", interface, "managed", "yes"])  # Give it to NetworkManager
+  runCommand(["nmcli", "device", "connect", interface])                # Undo the earlier disconnect
 
 
 # ---- Channel hopping -----------------------------------------------------
@@ -266,13 +267,13 @@ def readTunedFrequency(interface):
   return 0                                                 # The card did not tell us
 
 
-def hoppingWorks(interface, channels):
-  startedOn = readTunedFrequency(interface)       # Where the card is sitting before we touch it
-  for channel in channels:                        # Look for any channel it is not already on
-    if channel["freq"] == startedOn: continue     # Skip the one it is already tuned to
-    tuneTo(interface, channel["freq"])            # Ask it to move there
-    if readTunedFrequency(interface) == channel["freq"]: return True   # It moved, so we are fine
-  return False                                    # It would not leave the channel it started on
+def findTunableChannels(interface, channels):
+  tunable = []                                    # The channels the card really listens on
+  for channel in channels:                        # Try every one of them exactly once
+    if not tuneTo(interface, channel["freq"]): continue              # Did the card refuse it?
+    if readTunedFrequency(interface) != channel["freq"]: continue    # Did it not actually move?
+    tunable.append(channel)                       # It went there, so we can use it
+  return tunable                                  # Hand back only the ones that work
 
 
 # ---- Display -------------------------------------------------------------
@@ -409,10 +410,10 @@ def run(screen, interface, channels):
   while True:
     channel = channels[channelIndex]                    # Pick the channel to listen on
     channelIndex = (channelIndex + 1) % len(channels)   # Step to the next one for next time
-    if tuneTo(interface, channel["freq"]):              # Could the card tune to this channel?
-      currentChannel = channel["number"]                # Remember it so frames get tagged right
-      sniff(opened_socket=sniffSocket, prn=handleFrame, # Listen for one dwell period
-            timeout=DWELL_SECONDS, store=0)
+    tuneTo(interface, channel["freq"])                  # Tune the card, this one is known to work
+    currentChannel = channel["number"]                  # Remember it so frames get tagged right
+    sniff(opened_socket=sniffSocket, prn=handleFrame,   # Listen for one dwell period
+          timeout=DWELL_SECONDS, store=0)
     forgetSilentDevices()                               # Drop devices we have not heard lately
     drawScreen(screen)                                  # Redraw the whole table
     if readKey(screen) == "quit": return                # Stop if the user pressed q
@@ -438,16 +439,19 @@ def main():
     weChangedTheMode = True                             # We must put it back when we are done
 
   try:
-    channels = readChannelList(interface)               # Ask the card what it can listen to
-    if len(channels) == 0:                              # Did the driver name no channels at all?
+    wanted = readChannelList(interface)                 # Every channel we would like to walk
+    if len(wanted) == 0:                                # Did the driver name no channels at all?
       print("The driver reported no usable channels for %s." % interface)
       return 1
-    if not hoppingWorks(interface, channels):           # Will the card actually change channel?
+    print("Trying %d channels to see which ones the card takes..." % len(wanted))
+    channels = findTunableChannels(interface, wanted)   # Keep only the ones it really tunes to
+    if len(channels) < 2:                               # Would it not move off one channel?
       printStuckHelp(interface, readTunedFrequency(interface))
       return 1
     sweepSeconds = len(channels) * DWELL_SECONDS        # How long one lap of the band takes
     forgetSeconds = sweepSeconds * FORGET_SWEEPS        # Give a device a few laps to turn up
-    print("Listening on %d channels, %d seconds a lap." % (len(channels), sweepSeconds))
+    print("Listening on %d of %d channels, %d seconds a lap." % (
+          len(channels), len(wanted), sweepSeconds))
     curses.wrapper(run, interface, channels)            # Hand the terminal over to the display
   except KeyboardInterrupt:
     pass                                                # Control-C is a normal way to stop

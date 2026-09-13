@@ -68,10 +68,17 @@ marked "no IR" are kept, because that rule is about transmitting and we never
 transmit. The gaps between bands are left alone, so it does not waste time
 listening to frequencies no card can use.
 
-That comes at a price. A dual band card ends up with about 110 channels to walk
-instead of 40, so a full lap takes somewhere near half a minute rather than ten
-seconds. Give it a full lap before believing the list. `DWELL_SECONDS` at the top
-of the file is the knob if you would rather have speed.
+Not every card accepts the steps in between. The kernel checks a requested
+frequency against the list the card published, so a card that only published the
+standard centres will refuse the rest. At startup the program tries every channel
+once, keeps the ones the card really moves to, and tells you how many survived:
+
+    Listening on 40 of 116 channels, 10 seconds a lap.
+
+If those two numbers are far apart, your driver would not take the fine steps.
+Nothing is broken, and nothing is lost either, since the standard centres already
+cover the band. `DWELL_SECONDS` at the top of the file is the knob if you would
+rather have speed.
 
 A device is forgotten after three laps without hearing from it, so the list does
 not churn just because a lap is slow. `FORGET_SWEEPS` sets how forgiving that is.
