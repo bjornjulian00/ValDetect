@@ -39,7 +39,7 @@ things back. Then:
 
 ```
 === Device Detector ===   channel 44    7 devices   18,472 frames
-[WiFi]   from row 1   arrow and page keys scroll, home goes back
+[WiFi]   from row 1   up and down scroll, r goes back to the top
 
 SIGNAL TYPE   VENDOR                                MAC                CH  SSID
  -40   CLIENT Cisco Systems, Inc                    3c:22:fb:00:00:00  6   Net0
@@ -48,8 +48,12 @@ SIGNAL TYPE   VENDOR                                MAC                CH  SSID
  -61   AP     TP-LINK TECHNOLOGIES CO.,LTD.         3c:22:fb:00:00:03  9   Net3
 ```
 
-Up and down move one row, page up and page down move ten, home goes back to the
-top. There is usually far more in the air than fits on a screen.
+Up and down scroll, `r` goes back to the top. There is usually far more in the
+air than fits on a screen. Left and right do nothing yet.
+
+At the top the list is ranked by signal, strongest first, and re-ranks as signals
+move. Scroll down and it switches to address order instead, which does not move
+while you are reading it. `r` brings the live ranking back.
 
 `AP` is an access point, something bolted to a wall. `CLIENT` is everything else,
 usually a phone or a laptop belonging to a person.

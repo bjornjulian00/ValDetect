@@ -23,7 +23,6 @@ NO_SIGNAL = -100            # Stands in for a driver that does not report signal
 ROW = "%-6s %-6s %-37s %-18s %-3s %s"   # One column shape for the header and every device row
 BAD_FCS = 0x40              # The radiotap flag meaning the frame arrived corrupted
 NO_ADDRESS = "00:00:00:00:00:00"   # What a mangled frame leaves where an address should be
-SCROLL_PAGE = 10            # How many rows the page keys move at a time
 
 
 # ---- Shared state --------------------------------------------------------
@@ -57,10 +56,8 @@ def readCommand(command):
 
 
 def readSystemFile(path):
-  systemFile = open(path)                         # Open the file the kernel keeps for us
-  contents = systemFile.read().strip()            # Read what is in it
-  systemFile.close()                              # Close it again
-  return contents                                 # Hand back the contents
+  with open(path) as systemFile:                  # Open the file the kernel keeps for us
+    return systemFile.read().strip()              # Read what is in it and hand it back
 
 
 def interfaceExists(interface):
@@ -127,14 +124,13 @@ def forgetSilentDevices():
       del devices[mac]                            # Forget it, it has left the area
 
 
-def signalOf(device):
-  return device["signal"]                         # Sorting helper, reads the one field we sort on
-
-
 def sortedDevices():
   everyDevice = list(devices.values())            # Take every device we know about
-  everyDevice.sort(key=signalOf, reverse=True)    # Put the strongest signals at the top
-  return everyDevice                              # Hand back the sorted list
+  if scrollTop > 0:                               # Are we part way down the list?
+    everyDevice.sort(key=lambda device: device["mac"])   # Address order never shifts as you read
+    return everyDevice                            # Hand back the steady list
+  everyDevice.sort(key=lambda device: device["signal"], reverse=True)   # Strongest at the top
+  return everyDevice                              # Hand back the ranked list
 
 
 # ---- Sniffer -------------------------------------------------------------
@@ -219,11 +215,6 @@ def removeMonitorInterface(interface):
   runCommand(["ip", "link", "set", interface, "up"])                   # Put the card's own one back
 
 
-def giveCardToNetworkManager(interface):
-  runCommand(["nmcli", "device", "set", interface, "managed", "yes"])  # Let it have this card again
-  runCommand(["nmcli", "device", "connect", interface])                # Undo the earlier disconnect
-
-
 def borrowCard(interface):
   global madeMonitor                              # We may owe the card an interface removal
   global stoppedSupplicant                        # We may owe wpa_supplicant a restart
@@ -250,7 +241,8 @@ def returnCard(interface):
     print("Starting %s." % SUPPLICANT)
     runCommand(["systemctl", "start", SUPPLICANT])   # Nothing can join a network without it
   if madeMonitor:                                 # Only now is it worth reconnecting
-    giveCardToNetworkManager(interface)
+    runCommand(["nmcli", "device", "set", interface, "managed", "yes"])  # It can have the card back
+    runCommand(["nmcli", "device", "connect", interface])                # Undo the disconnect
 
 
 # ---- Channel hopping -----------------------------------------------------
@@ -344,12 +336,8 @@ def drawTitle(screen):
   title = "=== Device Detector ===   channel %-3d   %d devices   %s frames" % (
           currentChannel, len(devices), heard)
   drawLine(screen, 0, title)                      # Draw the title on the top line
-  drawLine(screen, 1, "[WiFi]   from row %d   arrow and page keys scroll, home goes back" % (
+  drawLine(screen, 1, "[WiFi]   from row %d   up and down scroll, r goes back to the top" % (
           scrollTop + 1))                         # Draw the tab bar and where we are in the list
-
-
-def drawHeader(screen):
-  drawLine(screen, 3, ROW % ("SIGNAL", "TYPE", "VENDOR", "MAC", "CH", "SSID"))
 
 
 def drawDevice(screen, row, device):
@@ -364,7 +352,7 @@ def drawScreen(screen):
   screen.erase()                                  # Empty the screen
   clampScroll()                                   # Devices come and go, so check we are still in range
   drawTitle(screen)                               # Add the title and the tab bar
-  drawHeader(screen)                              # Add the column names
+  drawLine(screen, 3, ROW % ("SIGNAL", "TYPE", "VENDOR", "MAC", "CH", "SSID"))
   row = 4                                         # The first device goes on the fifth line
   for device in sortedDevices()[scrollTop:]:      # Skip whatever we have scrolled down past
     drawDevice(screen, row, device)               # Draw it on its own line
@@ -377,11 +365,11 @@ def readKey(screen):
   key = screen.getch()                            # Read a key press, or -1 if there was none
   while key != -1:                                # Work through everything that has piled up
     if key == ord("q"): return "quit"             # The q key means stop the program
+    if key == ord("Q"): return "quit"             # The same with caps lock on
+    if key == ord("r"): scrollTop = 0             # The r key goes back to the strongest
+    if key == ord("R"): scrollTop = 0             # The same with caps lock on
     if key == curses.KEY_UP: scrollTop = scrollTop - 1        # One row back up the list
     if key == curses.KEY_DOWN: scrollTop = scrollTop + 1      # One row further down it
-    if key == curses.KEY_PPAGE: scrollTop = scrollTop - SCROLL_PAGE   # A chunk back up
-    if key == curses.KEY_NPAGE: scrollTop = scrollTop + SCROLL_PAGE   # A chunk further down
-    if key == curses.KEY_HOME: scrollTop = 0                  # Straight back to the strongest
     key = screen.getch()                          # Whatever that was, look at the next one
   return "none"                                   # Nothing left waiting, so carry on
 
