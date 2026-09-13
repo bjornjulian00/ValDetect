@@ -1,19 +1,4 @@
 #!/usr/bin/env python3
-"""
-Device Detector - see the wireless devices around you.
-
-Listens to wifi frames and lists every device it hears, with the maker of each
-one looked up from its MAC address.
-
-The radio never transmits. This program only ever listens.
-
-While it runs it borrows your wifi card: it stops wpa_supplicant, takes the card
-off NetworkManager, holds the card's own interface down, and listens on a monitor
-interface it makes itself. Quitting puts all of that back. The README says why
-the extra interface beats switching the card over.
-
-Usage:  sudo ./detector.py wlan0
-"""
 
 import curses
 import os
@@ -35,7 +20,7 @@ MONITOR_MODE = 803          # The number the kernel uses for a monitor mode inte
 SUPPLICANT = "wpa_supplicant"   # The service that keeps hold of the radio if we let it
 MONITOR_NAME = "mon0"       # The name of the monitor interface we make for ourselves
 NO_SIGNAL = -100            # Stands in for a driver that does not report signal strength
-ROW = "%-9s %-6s %-24s %-18s %-3s %s"   # One column shape for the header and every device row
+ROW = "%-6s %-6s %-32s %-18s %-3s %s"   # One column shape for the header and every device row
 
 
 # ---- Shared state --------------------------------------------------------
@@ -186,6 +171,12 @@ def handleFrame(frame):
     rememberClient(mac, signal)                   # Everything else came from a client device
 
 
+def listenHere(interface):
+  sniffSocket = conf.L2listen(iface=interface)    # A fresh socket, so a broken one cannot linger
+  sniff(opened_socket=sniffSocket, prn=handleFrame, timeout=DWELL_SECONDS, store=0)
+  sniffSocket.close()                             # Done with it, the next channel gets its own
+
+
 # ---- Monitor mode --------------------------------------------------------
 
 def isServiceRunning(name):
@@ -317,10 +308,7 @@ def cleanText(text):
 
 def signalText(signal):
   if signal == NO_SIGNAL: return "   ?"           # The driver never told us how loud it was
-  if signal > -50: return "%4d ####" % signal     # Very close by
-  if signal > -65: return "%4d ###" % signal      # Somewhere nearby
-  if signal > -80: return "%4d ##" % signal       # Some distance away
-  return "%4d #" % signal                         # Far away, or behind a wall
+  return "%4d" % signal                           # How strong it was, in dBm
 
 
 def drawLine(screen, row, text):
@@ -343,7 +331,7 @@ def drawHeader(screen):
 
 def drawDevice(screen, row, device):
   signal = signalText(device["signal"])           # Turn the signal level into something readable
-  vendor = cleanText(device["vendor"])[:24]       # Cut the maker name down to its column width
+  vendor = cleanText(device["vendor"])[:32]       # Cut the maker name down to its column width
   ssid = cleanText(device["ssid"])[:32]           # Cut the network name down to its column width
   drawLine(screen, row, ROW % (signal, device["type"], vendor,
                                device["mac"], device["channel"], ssid))
@@ -362,8 +350,10 @@ def drawScreen(screen):
 
 def readKey(screen):
   key = screen.getch()                            # Read a key press, or -1 if there was none
-  if key == ord("q"): return "quit"               # The q key means stop the program
-  return "none"                                   # Anything else means carry on
+  while key != -1:                                # Work through everything that has piled up
+    if key == ord("q"): return "quit"             # The q key means stop the program
+    key = screen.getch()                          # Whatever that was, look at the next one
+  return "none"                                   # Nothing left waiting, so carry on
 
 
 # ---- Startup checks ------------------------------------------------------
@@ -414,7 +404,6 @@ def run(screen, interface, channels):
   curses.curs_set(0)                                    # Hide the blinking cursor
   screen.nodelay(True)                                  # Do not sit waiting for key presses
   useTerminalColours()                                  # Leave the terminal looking how it looks
-  sniffSocket = conf.L2listen(iface=interface)          # Open one capture socket for the whole run
   channelIndex = 0                                      # Start at the first channel in the list
 
   while True:
@@ -422,8 +411,7 @@ def run(screen, interface, channels):
     channelIndex = (channelIndex + 1) % len(channels)   # Step to the next one for next time
     tuneTo(interface, channel["freq"])                  # Tune the card, this one is known to work
     currentChannel = channel["number"]                  # Remember it so frames get tagged right
-    sniff(opened_socket=sniffSocket, prn=handleFrame,   # Listen for one dwell period
-          timeout=DWELL_SECONDS, store=0)
+    listenHere(interface)                               # Listen for one dwell period
     forgetSilentDevices()                               # Drop devices we have not heard lately
     drawScreen(screen)                                  # Redraw the whole table
     if readKey(screen) == "quit": return                # Stop if the user pressed q
