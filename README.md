@@ -24,7 +24,7 @@ Press `q` to quit.
 ## What you see
 
 ```
-=== Device Detector ===   channel 44    5 devices
+=== Device Detector ===   channel 44    5 devices   18,472 frames
 [WiFi]
 
 SIGNAL    TYPE   VENDOR                   MAC                CH  SSID
@@ -44,6 +44,10 @@ standing near you.
 
 A `?` in the signal column means your driver did not report a signal level for
 that device.
+
+The frame count in the title is a sign of life. If it is climbing, you are
+definitely hearing the air. If it stays at zero, the problem is your capture
+setup, not an empty room.
 
 The program walks every channel in turn, listening to each for a quarter of a
 second, so a device only appears once its channel comes back around. Devices you

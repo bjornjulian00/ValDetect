@@ -39,6 +39,7 @@ NO_SIGNAL = -100            # Stands in for a driver that does not report signal
 
 devices = {}                # Every device we can hear, keyed by its MAC address
 currentChannel = 0          # The channel we are listening on right now
+frameCount = 0              # How many frames we have heard since the program started
 
 
 # ---- Identity ------------------------------------------------------------
@@ -137,6 +138,8 @@ def readSsid(frame):
 
 
 def handleFrame(frame):
+  global frameCount                               # A sign of life, so we count every frame
+  frameCount = frameCount + 1                     # Count it before we decide whether to ignore it
   if not frame.haslayer(Dot11): return            # Is not a wifi frame?
   if frame.type == 1: return                      # Is a control frame? It has no sender address
   mac = frame.addr2                               # Address two is always the transmitter
@@ -194,7 +197,9 @@ def drawLine(screen, row, text):
 
 
 def drawTitle(screen, channel):
-  title = "=== Device Detector ===   channel %-3d   %d devices" % (channel, len(devices))
+  heard = "{:,}".format(frameCount)               # Put commas in the number so it reads easily
+  title = "=== Device Detector ===   channel %-3d   %d devices   %s frames" % (
+          channel, len(devices), heard)
   drawLine(screen, 0, title)                      # Draw the title on the top line
   drawLine(screen, 1, "[WiFi]")                   # Draw the tab bar underneath it
 
