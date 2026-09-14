@@ -22,7 +22,12 @@ MONITOR_NAME = "mon0"       # The name of the monitor interface we make for ours
 NO_SIGNAL = -100            # Stands in for a driver that does not report signal strength
 ROW = "%-6s %-6s %-37s %-18s %-3s %s"   # One column shape for the header and every device row
 BAD_FCS = 0x40              # The radiotap flag meaning the frame arrived corrupted
+TO_DS = 0x01                # The frame control bit meaning the frame is going to an access point
 NO_ADDRESS = "00:00:00:00:00:00"   # What a mangled frame leaves where an address should be
+PANE_WIDTH = 38             # How wide the detail pane down the right hand side is
+FIRST_ROW = 4               # The screen row the first device is drawn on
+MAX_CHANNELS = 6            # How many channels we remember one device using
+MAX_PROBES = 5              # How many networks we remember one device asking for
 
 
 # ---- Shared state --------------------------------------------------------
@@ -30,6 +35,7 @@ NO_ADDRESS = "00:00:00:00:00:00"   # What a mangled frame leaves where an addres
 devices = {}                # Every device we can hear, keyed by its MAC address
 currentChannel = 0          # The channel we are listening on right now
 scrollTop = 0               # How many devices we have scrolled down past
+selectedMac = ""            # The device the pane is showing, empty until you move the cursor
 forgetSeconds = 60          # How long a silent device stays, worked out from the lap time
 madeMonitor = False         # Whether we owe the card the removal of our monitor interface
 stoppedSupplicant = False   # Whether we owe wpa_supplicant a restart
@@ -66,13 +72,9 @@ def interfaceExists(interface):
 
 # ---- Identity ------------------------------------------------------------
 
-def isRandomMac(mac):
-  firstByte = int(mac[0:2], 16)                   # Take the first byte of the MAC
-  return (firstByte & 0x02) != 0                  # The locally administered bit means randomized
-
-
 def lookupVendor(mac):
-  if isRandomMac(mac): return "(randomized)"      # A randomized MAC hides who made the device
+  firstByte = int(mac[0:2], 16)                   # Take the first byte of the MAC
+  if firstByte & 0x02: return "(randomized)"      # Locally administered means a made up address
   vendor = MANUFDB._get_manuf(mac)                # Ask scapy's OUI table who owns this MAC
   if vendor == mac: return "(unknown)"            # Scapy hands the MAC back when it finds nothing
   return vendor                                   # Otherwise it found a real maker
@@ -86,19 +88,50 @@ def newDevice(mac):
   device["type"] = "CLIENT"                       # Assume client until a beacon proves otherwise
   device["vendor"] = lookupVendor(mac)            # Look the maker up once, it never changes
   device["ssid"] = ""                             # Network name, only access points have one
+  device["network"] = ""                          # The access point a client is talking to
+  device["channels"] = []                         # Every channel we have heard it on
+  device["probes"] = []                           # The networks it has asked for by name
+  device["frames"] = 0                            # How many frames we have heard from it
   device["channel"] = 0                           # The channel we last heard it on
   device["signal"] = NO_SIGNAL                    # How strong it last sounded
+  device["strongest"] = NO_SIGNAL                 # The best we have ever heard it
+  device["weakest"] = NO_SIGNAL                   # The worst we have ever heard it
+  device["firstSeen"] = 0.0                       # When we first heard it
   device["lastSeen"] = 0.0                        # When we last heard it
   return device                                   # Hand back the finished record
+
+
+def rememberSignal(device, signal):
+  device["signal"] = signal                       # How strong it sounded just now
+  if device["weakest"] == NO_SIGNAL: device["weakest"] = signal   # The first one is both at once
+  if signal > device["strongest"]: device["strongest"] = signal   # Better than we have heard it
+  if signal < device["weakest"]: device["weakest"] = signal       # Worse than we have heard it
+
+
+def rememberChannel(device, channel):
+  if channel in device["channels"]: return        # We already know it uses this one
+  if len(device["channels"]) >= MAX_CHANNELS: return   # Enough, this is not a database
+  device["channels"].append(channel)              # A channel we had not heard it on before
+
+
+def rememberProbe(device, ssid):
+  if ssid == "": return                           # A probe with no name asks for anything at all
+  if ssid in device["probes"]: return             # We already know it asks for this one
+  if len(device["probes"]) >= MAX_PROBES:         # Is the list full?
+    device["probes"].pop(0)                       # Drop the oldest to make room
+  device["probes"].append(ssid)                   # The newest goes on the end
 
 
 def rememberDevice(mac, signal):
   if mac not in devices:                          # Have we never heard this one before?
     devices[mac] = newDevice(mac)                 # Make a fresh record for it
+    devices[mac]["firstSeen"] = time.time()       # Note the moment it turned up
   device = devices[mac]                           # Grab the record we are updating
+  device["frames"] = device["frames"] + 1         # One more frame heard from this one
   device["channel"] = currentChannel              # Save the channel we heard it on
+  rememberChannel(device, currentChannel)         # And add it to the ones it uses
   if signal != NO_SIGNAL:                         # Did this frame come with a signal level?
-    device["signal"] = signal                     # Save how strong it was
+    rememberSignal(device, signal)                # Save it, and the best and worst so far
   device["lastSeen"] = time.time()                # Save when we heard it
   return device                                   # Hand the record back to the caller
 
@@ -110,10 +143,15 @@ def rememberAccessPoint(mac, ssid, signal):
     device["ssid"] = ssid                         # Save the network name
 
 
-def rememberClient(mac, signal):
+def rememberClient(mac, frame, signal):
   device = rememberDevice(mac, signal)            # Update the things every device has
   if device["type"] == "AP": return               # Access points send ordinary frames too
   device["type"] = "CLIENT"                       # Anything else is a client device
+  if isProbeRequest(frame):                       # Is it calling out for a network by name?
+    rememberProbe(device, readSsid(frame))        # Note which one it was looking for
+  network = readNetwork(frame)                    # The access point it is talking to, if any
+  if network != "":                               # Did this frame name one?
+    device["network"] = network                   # Remember which network it is on
 
 
 def forgetSilentDevices():
@@ -126,11 +164,34 @@ def forgetSilentDevices():
 
 def sortedDevices():
   everyDevice = list(devices.values())            # Take every device we know about
-  if scrollTop > 0:                               # Are we part way down the list?
+  if selectedMac != "":                           # Is the cursor somewhere in the list?
     everyDevice.sort(key=lambda device: device["mac"])   # Address order never shifts as you read
     return everyDevice                            # Hand back the steady list
   everyDevice.sort(key=lambda device: device["signal"], reverse=True)   # Strongest at the top
   return everyDevice                              # Hand back the ranked list
+
+
+def selectedRow(everyDevice):
+  for row in range(len(everyDevice)):             # Look down the list for the selected device
+    if everyDevice[row]["mac"] == selectedMac: return row   # Found where it is sitting now
+  return 0                                        # It has gone quiet, so fall back to the top
+
+
+def moveSelection(step):
+  global selectedMac                              # The cursor is remembered by address
+  everyDevice = sortedDevices()                   # The list exactly as it is on screen
+  if len(everyDevice) == 0: return                # Nothing has been heard yet to select
+  where = selectedRow(everyDevice) + step         # One step up or down from where we are
+  if where < 0: where = 0                         # Do not run off the top
+  if where > len(everyDevice) - 1: where = len(everyDevice) - 1   # Or off the bottom
+  selectedMac = everyDevice[where]["mac"]         # Whatever is sitting there is now selected
+
+
+def resetView():
+  global scrollTop                                # Back to the start of the list
+  global selectedMac                              # And back to the live ranking
+  scrollTop = 0                                   # Show the list from its first row
+  selectedMac = ""                                # Nothing selected, so nothing holds the order
 
 
 # ---- Sniffer -------------------------------------------------------------
@@ -156,6 +217,11 @@ def isAccessPoint(frame):
   return False                                    # Anything else came from a client device
 
 
+def isProbeRequest(frame):
+  if frame.type != 0: return False                # Is not a management frame?
+  return frame.subtype == 4                       # Subtype four is a device asking for a network
+
+
 def readSsid(frame):
   if not frame.haslayer(Dot11Elt): return ""      # Frame carries no information elements?
   element = frame[Dot11Elt]                       # The first element is the one we want
@@ -163,8 +229,17 @@ def readSsid(frame):
   if element.info == b"": return ""               # Hidden networks send an empty name
   if len(element.info) > 32: return ""            # A network name cannot be longer than this
   name = element.info.decode("utf-8", "replace")  # Turn the raw bytes into readable text
-  if "\ufffd" in name: return ""                  # Bytes that are not text mean a mangled frame
+  if "�" in name: return ""                  # Bytes that are not text mean a mangled frame
   return name                                     # A name we can believe
+
+
+def readNetwork(frame):
+  if frame.type != 2: return ""                   # Only data frames say which network they are on
+  if frame.FCfield is None: return ""             # No frame control flags to read?
+  if not int(frame.FCfield) & TO_DS: return ""    # Not heading for an access point?
+  if frame.addr1 is None: return ""               # No address where the access point should be?
+  if frame.addr1 == NO_ADDRESS: return ""         # All zeros is not an address, the frame is junk
+  return frame.addr1                              # Address one is the access point it is talking to
 
 
 def handleFrame(frame):
@@ -180,7 +255,7 @@ def handleFrame(frame):
   if isAccessPoint(frame):                        # Did an access point send this frame?
     rememberAccessPoint(mac, readSsid(frame), signal)
   else:
-    rememberClient(mac, signal)                   # Everything else came from a client device
+    rememberClient(mac, frame, signal)            # Everything else came from a client device
 
 
 def listenHere(interface):
@@ -191,15 +266,6 @@ def listenHere(interface):
 
 # ---- Monitor mode --------------------------------------------------------
 
-def isServiceRunning(name):
-  return runCommand(["systemctl", "is-active", "--quiet", name])  # Zero exit means it is running
-
-
-def isMonitorMode(interface):
-  number = readSystemFile("/sys/class/net/" + interface + "/type")   # The kernel's mode number
-  return int(number) == MONITOR_MODE              # 803 means the interface is in monitor mode
-
-
 def addMonitorInterface(interface):
   runCommand(["nmcli", "device", "disconnect", interface])             # Drop any live connection
   runCommand(["nmcli", "device", "set", interface, "managed", "no"])   # Ask NetworkManager to let go
@@ -207,7 +273,8 @@ def addMonitorInterface(interface):
   runCommand(["iw", "dev", interface, "interface", "add", MONITOR_NAME, "type", "monitor"])
   runCommand(["ip", "link", "set", MONITOR_NAME, "up"])                # Bring ours up to listen
   if not interfaceExists(MONITOR_NAME): return False                   # It never turned up
-  return isMonitorMode(MONITOR_NAME)                                   # And it is really listening
+  mode = readSystemFile("/sys/class/net/" + MONITOR_NAME + "/type")     # What the kernel calls it
+  return int(mode) == MONITOR_MODE                                     # 803 means it is listening
 
 
 def removeMonitorInterface(interface):
@@ -219,7 +286,7 @@ def borrowCard(interface):
   global madeMonitor                              # We may owe the card an interface removal
   global stoppedSupplicant                        # We may owe wpa_supplicant a restart
 
-  if isServiceRunning(SUPPLICANT):                # Is wpa_supplicant holding the radio?
+  if runCommand(["systemctl", "is-active", "--quiet", SUPPLICANT]):   # Is it holding the radio?
     print("Stopping %s." % SUPPLICANT)
     runCommand(["systemctl", "stop", SUPPLICANT]) # Stop it for as long as we are listening
     stoppedSupplicant = True                      # Remember to start it again afterwards
@@ -297,13 +364,35 @@ def findTunableChannels(interface, channels):
   return tunable                                  # Hand back only the ones that work
 
 
-# ---- Display -------------------------------------------------------------
+# ---- Drawing on the screen -----------------------------------------------
 
-def useTerminalColours():
-  try:
-    curses.use_default_colors()                   # Draw on the terminal's own background, not black
-  except curses.error:
-    pass                                          # Some terminals have no colours at all, never mind
+def paneColumn(screen):
+  height, width = screen.getmaxyx()               # Find out how big the terminal is
+  if selectedMac == "": return 0                  # Nothing picked out, so the list gets the screen
+  if width < PANE_WIDTH * 2: return 0             # Too narrow to split, so there is no pane
+  return width - PANE_WIDTH                       # The pane sits against the right hand edge
+
+
+def listWidth(screen):
+  height, width = screen.getmaxyx()               # Find out how big the terminal is
+  if paneColumn(screen) == 0: return width - 1    # No pane, so the list gets the whole width
+  return paneColumn(screen) - 2                   # Otherwise stop short and leave a gap
+
+
+def listRows(screen):
+  height, width = screen.getmaxyx()               # Find out how big the terminal is
+  return height - FIRST_ROW                       # Every line below the column headings
+
+
+def drawAt(screen, row, column, text, style):
+  height, width = screen.getmaxyx()               # Find out how big the terminal is
+  if row >= height: return                        # Is this line below the bottom of the screen?
+  if column >= width - 1: return                  # Is this column off the right hand edge?
+  screen.addstr(row, column, text[:width - column - 1], style)   # Cut it to the room left
+
+
+def drawListLine(screen, row, text, style):
+  drawAt(screen, row, 0, text[:listWidth(screen)], style)   # The list stops short of the pane
 
 
 def cleanText(text):
@@ -319,66 +408,133 @@ def signalText(signal):
   return "%4d" % signal                           # How strong it was, in dBm
 
 
-def drawLine(screen, row, text):
-  height, width = screen.getmaxyx()               # Find out how big the terminal is
-  if row >= height: return                        # Is this line below the bottom of the screen?
-  screen.addstr(row, 0, text[:width - 1])         # Draw it, cut short so it fits the width
+def agoText(when):
+  seconds = int(time.time() - when)               # How long ago that was
+  if seconds < 60: return "%ds ago" % seconds     # Under a minute, so seconds will do
+  return "%dm %ds ago" % (seconds // 60, seconds % 60)   # Otherwise minutes and seconds
 
 
-def clampScroll():
-  global scrollTop                                # We pull it back when it has gone too far
-  if scrollTop > len(devices) - 1: scrollTop = len(devices) - 1   # Not past the last device
-  if scrollTop < 0: scrollTop = 0                                 # Not above the first one
+def listText(numbers):
+  text = ""                                       # Start with nothing
+  for number in numbers:                          # For each one in the list
+    if text != "": text = text + ", "             # Put a comma before all but the first
+    text = text + str(number)                     # Add it on the end
+  return text                                     # Hand back the whole lot as one line
+
+
+def networkName(device):
+  if device["network"] == "": return ""           # We have not heard it talk to anything yet
+  if device["network"] not in devices: return device["network"]   # That one has not spoken yet
+  name = devices[device["network"]]["ssid"]       # The name that access point beacons
+  if name == "": return device["network"]         # It has not told us its name yet either
+  return name                                     # A real network name
+
+
+# ---- The detail pane -----------------------------------------------------
+
+def paneRow(label, value):
+  return "%-9s%s" % (label, value)                # A label and its value, lined up in a column
+
+
+def paneLines(device):
+  lines = []                                      # The lines the pane is made of
+  lines.append("SELECTED DEVICE")
+  lines.append("")
+  lines.append(paneRow("MAC", device["mac"]))
+  lines.append(paneRow("Vendor", cleanText(device["vendor"])))
+  lines.append(paneRow("Type", device["type"]))
+  if device["ssid"] != "":                        # Does it announce a network of its own?
+    lines.append(paneRow("Serving", cleanText(device["ssid"])))
+  if networkName(device) != "":                   # Have we heard it talking to an access point?
+    lines.append(paneRow("Joined", cleanText(networkName(device))))
+  lines.append("")
+  lines.append(paneRow("Signal", signalText(device["signal"]).strip() + " dBm"))
+  lines.append(paneRow("Best", signalText(device["strongest"]).strip() + " dBm"))
+  lines.append(paneRow("Worst", signalText(device["weakest"]).strip() + " dBm"))
+  lines.append("")
+  lines.append(paneRow("Channels", listText(device["channels"])))
+  lines.append(paneRow("Frames", "{:,}".format(device["frames"])))
+  lines.append(paneRow("First", agoText(device["firstSeen"])))
+  lines.append(paneRow("Last", agoText(device["lastSeen"])))
+  if len(device["probes"]) == 0: return lines     # It has not called out for anything by name
+  lines.append("")
+  lines.append("ASKED FOR")
+  for probe in device["probes"]:                  # For each network it has called out for
+    lines.append("  " + cleanText(probe))         # One to a line, tucked in a little
+  return lines                                    # Hand back the finished pane
+
+
+def drawPane(screen, everyDevice):
+  if paneColumn(screen) == 0: return              # The terminal is too narrow for a pane
+  if len(everyDevice) == 0: return                # Nothing heard yet, so nothing to show
+  device = everyDevice[selectedRow(everyDevice)]  # The device the cursor is sitting on
+  row = 0                                         # The pane runs from the very top down
+  for line in paneLines(device):                  # For each line of the pane
+    drawAt(screen, row, paneColumn(screen), line, 0)   # Draw it against the right hand edge
+    row = row + 1                                 # Move down ready for the next one
+
+
+# ---- The device list -----------------------------------------------------
+
+def followSelection(screen, everyDevice):
+  global scrollTop                                # We move the view to keep the cursor in it
+  where = selectedRow(everyDevice)                # Which row the selected device is on now
+  if where < scrollTop: scrollTop = where         # It has gone above the view, so follow it up
+  if where > scrollTop + listRows(screen) - 1:    # Has it gone below the bottom of the view?
+    scrollTop = where - listRows(screen) + 1      # Follow it down far enough to show it
+  if scrollTop > len(everyDevice) - 1: scrollTop = len(everyDevice) - 1   # Not past the end
+  if scrollTop < 0: scrollTop = 0                 # And never above the start
 
 
 def drawTitle(screen):
   heard = "{:,}".format(frameCount)               # Put commas in the number so it reads easily
-  title = "=== Device Detector ===   channel %-3d   %d devices   %s frames" % (
-          currentChannel, len(devices), heard)
-  drawLine(screen, 0, title)                      # Draw the title on the top line
-  drawLine(screen, 1, "[WiFi]   from row %d   up and down scroll, r goes back to the top" % (
-          scrollTop + 1))                         # Draw the tab bar and where we are in the list
+  drawListLine(screen, 0, "=== Device Detector ===   channel %-3d   %d devices   %s frames" % (
+               currentChannel, len(devices), heard), 0)
+  drawListLine(screen, 1, "[WiFi]   row %d   up and down pick a device, r goes back to the top" % (
+               scrollTop + 1), 0)
 
 
-def drawDevice(screen, row, device):
+def drawDevice(screen, row, device, chosen):
   signal = signalText(device["signal"])           # Turn the signal level into something readable
   vendor = cleanText(device["vendor"])[:37]       # Cut the maker name down to its column width
   ssid = cleanText(device["ssid"])[:32]           # Cut the network name down to its column width
-  drawLine(screen, row, ROW % (signal, device["type"], vendor,
-                               device["mac"], device["channel"], ssid))
+  style = 0                                       # Ordinary text for most rows
+  if chosen: style = curses.A_REVERSE             # The one under the cursor stands out
+  drawListLine(screen, row, ROW % (signal, device["type"], vendor,
+                                   device["mac"], device["channel"], ssid), style)
 
 
 def drawScreen(screen):
   screen.erase()                                  # Empty the screen
-  clampScroll()                                   # Devices come and go, so check we are still in range
+  everyDevice = sortedDevices()                   # The list in the order we are showing it
+  followSelection(screen, everyDevice)            # Move the view to keep the cursor visible
+  cursor = selectedRow(everyDevice)               # Which row the cursor is on
   drawTitle(screen)                               # Add the title and the tab bar
-  drawLine(screen, 3, ROW % ("SIGNAL", "TYPE", "VENDOR", "MAC", "CH", "SSID"))
-  row = 4                                         # The first device goes on the fifth line
-  for device in sortedDevices()[scrollTop:]:      # Skip whatever we have scrolled down past
-    drawDevice(screen, row, device)               # Draw it on its own line
+  drawListLine(screen, 3, ROW % ("SIGNAL", "TYPE", "VENDOR", "MAC", "CH", "SSID"), 0)
+  row = FIRST_ROW                                 # The first device goes just below the headings
+  where = scrollTop                               # Which device in the list that is
+  for device in everyDevice[scrollTop:]:          # Skip whatever we have scrolled down past
+    drawDevice(screen, row, device, where == cursor)   # Draw it, highlighted if it is selected
     row = row + 1                                 # Move down ready for the next one
+    where = where + 1                             # And count along the list as we go
+  drawPane(screen, everyDevice)                   # Add the detail pane down the right
   screen.refresh()                                # Write everything to the terminal
 
 
 def readKey(screen):
-  global scrollTop                                # The arrow and page keys move it
   key = screen.getch()                            # Read a key press, or -1 if there was none
   while key != -1:                                # Work through everything that has piled up
     if key == ord("q"): return "quit"             # The q key means stop the program
     if key == ord("Q"): return "quit"             # The same with caps lock on
-    if key == ord("r"): scrollTop = 0             # The r key goes back to the strongest
-    if key == ord("R"): scrollTop = 0             # The same with caps lock on
-    if key == curses.KEY_UP: scrollTop = scrollTop - 1        # One row back up the list
-    if key == curses.KEY_DOWN: scrollTop = scrollTop + 1      # One row further down it
+    if key == ord("r"): resetView()               # The r key goes back to the live ranking
+    if key == ord("R"): resetView()               # The same with caps lock on
+    if key == curses.KEY_UP: moveSelection(-1)    # One device back up the list
+    if key == curses.KEY_DOWN: moveSelection(1)   # One device further down it
     key = screen.getch()                          # Whatever that was, look at the next one
   return "none"                                   # Nothing left waiting, so carry on
 
 
 # ---- Startup checks ------------------------------------------------------
-
-def isRoot():
-  return os.geteuid() == 0                        # Only root can change modes or capture frames
-
 
 def isWifiInterface(interface):
   return os.path.isdir("/sys/class/net/" + interface + "/phy80211")  # Only wifi cards have this
@@ -399,7 +555,7 @@ def printStuckHelp(interface, frequency):
 
 
 def checksPassed(interface):
-  if not isRoot():                                        # Are we running as an ordinary user?
+  if os.geteuid() != 0:                                   # Are we running as an ordinary user?
     print("Changing wifi modes and capturing frames both need root.")
     print("Try again with: sudo %s %s" % (sys.argv[0], interface))
     return False
@@ -421,7 +577,10 @@ def run(screen, interface, channels):
 
   curses.curs_set(0)                                    # Hide the blinking cursor
   screen.nodelay(True)                                  # Do not sit waiting for key presses
-  useTerminalColours()                                  # Leave the terminal looking how it looks
+  try:
+    curses.use_default_colors()                         # Keep the terminal's own background
+  except curses.error:
+    pass                                                # Some terminals have no colours, never mind
   channelIndex = 0                                      # Start at the first channel in the list
 
   while True:
