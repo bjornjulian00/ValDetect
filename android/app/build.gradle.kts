@@ -19,6 +19,10 @@ android {
     versionName = "1.$versionCode"
   }
 
+  buildTypes {
+    release { signingConfig = signingConfigs["debug"] }  // A throwaway key, so that any build can be tried on a phone
+  }
+
   buildFeatures { compose = true }
   testOptions { unitTests.isIncludeAndroidResources = true }
 }
