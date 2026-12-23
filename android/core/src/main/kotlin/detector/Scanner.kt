@@ -40,6 +40,7 @@ private val businessChannels = channelsFrom(450_000_000, 470_000_000, 12_500)
 private val business = TwoWay("Business radio", businessChannels)
 private val pagers = Pagers("Pagers", (channelsFrom(169_425_000, 169_800_000, 25_000) + businessChannels +
   listOf(448_425_000, 466_206_250).map { Channel(it, megahertz(it)) }).sortedBy { it.hz })
+private val microphones = Microphones("Wireless microphones")
 private val lora = Lora("LoRa", listOf(433_175_000, 433_375_000, 433_575_000, 868_100_000, 868_300_000, 868_500_000, 869_525_000)
   .map { LoraChannel(it, 125_000) } + LoraChannel(869_525_000, 250_000))
 private val meters = Meters("Smart meters")
@@ -51,7 +52,7 @@ private val masts5G = Cells("5G masts", Nr)
 private val masts2G = Masts2G("2G masts", gsmChannels())
 private val broadcast = Broadcast("FM radio", channelsFrom(87_500_000, 108_000_000, 100_000))
 
-val GROUPS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, lora, meters, controls, remotes, masts5G, masts4G, masts2G,
+val GROUPS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, microphones, lora, meters, controls, remotes, masts5G, masts4G, masts2G,
   broadcast).map { it.group }
 
 val STOPS =
@@ -67,6 +68,8 @@ val STOPS =
   sweep(421_000_000, 429_000_000, TETRA_RATE, 402, 1.1, tetra) +
   sweep(449_000_000, 469_000_000, TWO_WAY_RATE, 402, 0.5, business, pagers) +
   sweep(119_000_000, 136_000_000, TWO_WAY_RATE, 402, 0.25, airband) +
+  sweep(471_000_000, 693_000_000, TWO_WAY_RATE, 297, 0.04, microphones) +
+  sweep(824_000_000, 831_000_000, TWO_WAY_RATE, 297, 0.04, microphones) + Stop(864_000_000, TWO_WAY_RATE, 297, 0.04, listOf(microphones)) +
   sweep(922_000_000, 959_000_000, GSM_RATE, 297, 0.12, masts2G) +
   sweep(758_500_000, 787_300_000, CELL_RATE, 297, 0.042, masts4G, masts5G, step = 1_200_000) +
   sweep(792_100_000, 819_700_000, CELL_RATE, 297, 0.042, masts4G, masts5G, step = 1_200_000) +

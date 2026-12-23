@@ -1,5 +1,6 @@
 package detector
 
+import java.util.Random
 import kotlin.math.*
 import kotlin.test.*
 
@@ -61,6 +62,32 @@ class VoiceTest {
     assertEquals("118.100", Airband("Airband", airbandChannels()).detect(air.capture()).single().name)
   }
 
+  // Noise with a steep side, like the top half of a television channel.
+  private fun television(): Wave {
+    val random = Random(2)
+    val i = FloatArray(1 shl 17) { if (it < 1 shl 16) random.nextGaussian().toFloat() / 256 else 0f }
+    val q = FloatArray(i.size) { if (it < 1 shl 16) random.nextGaussian().toFloat() / 256 else 0f }
+    Fourier(i.size).forward(i, q)
+    return Wave(i, q, 2_304_000.0)
+  }
+
+  @Test
+  fun findsMicrophonesBesideTelevision() {
+    val talking = transmitFm(DoubleArray(48_000) {
+      12_000 * sin(2 * PI * 300 * it / 480_000) * sin(2 * PI * 7 * it / 480_000) + 2_500 * sin(2 * PI * 32_768 * it / 480_000)
+    }, 480_000.0)
+    val bits = randomBits(16_000, 5)
+    fun half(from: Int) = shape(DoubleArray(8_000) { 1.4 * bits[2 * it + from] - 0.7 }, 4, rootCosine(0.25, 4, 12)).map { it.toFloat() }.toFloatArray()
+    val air = Air(519_000_000, TWO_WAY_RATE, 0.04)
+    air.add(television(), 519_000_000, -20.0)
+    air.add(talking, 519_300_000, -30.0)
+    air.add(Wave(half(0), half(1), 640_000.0), 519_675_000, -30.0)
+    air.add(transmitFm(DoubleArray(48_000), 480_000.0), 519_900_000, -30.0)
+    val found = Microphones("Microphones").detect(air.capture())
+    assertEquals(listOf("519.3 MHz", "519.675 MHz"), found.map { it.where })
+    assertEquals(listOf(mapOf("Type" to "Analogue FM", "Pilot tone" to "33 kHz", "Encryption" to "None"), mapOf("Type" to "Digital")), found.map { it.facts })
+  }
+
   // Plays a 1 kHz note in ten pieces and measures how much of what comes out is that note.
   private fun purity(sound: Sound, signal: Wave): Double {
     val air = Air(100_000_000, PLAY_RATE, 1.0)
@@ -77,6 +104,7 @@ class VoiceTest {
   @Test
   fun playsWithoutGaps() {
     assertTrue(purity(Sound.WIDE_FM, note(50_000.0)) > 0.98)
+    assertTrue(purity(Sound.MICROPHONE, note(20_000.0)) > 0.98)
     assertTrue(purity(Sound.NARROW_FM, note(2_000.0)) > 0.98)
     val pilot = Wave(FloatArray(240_100) { (0.7 + 0.3 * sin(2 * PI * 1_000 * it / 240_000)).toFloat() }, FloatArray(240_100), 240_000.0)
     assertTrue(purity(Sound.AM, pilot) > 0.98)
@@ -84,7 +112,9 @@ class VoiceTest {
 
   @Test
   fun staysSilentWithoutASignal() {
-    val sound = Player(Station(446_006_250, Sound.NARROW_FM)).soundOf(Air(446_006_250, PLAY_RATE, 0.1).capture())
-    assertTrue(sound.all { it == 0.toShort() })
+    val capture = Air(446_006_250, PLAY_RATE, 0.1).capture()
+    for (sound in listOf(Sound.NARROW_FM, Sound.MICROPHONE)) {
+      assertTrue(Player(Station(446_006_250, sound)).soundOf(capture).all { it == 0.toShort() })
+    }
   }
 }

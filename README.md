@@ -13,7 +13,7 @@ It is made for Europe and needs Android 17.
 * Encrypted traffic is never decrypted. You see that it is there, how loud it is, and what it says about itself in the open.
 * What pager messages say is not shown, even when they are not encrypted.
 * Tap a group to fold it out, and tap a device for its details. The dongle stays with the group that is folded out.
-* FM radio and analogue voice channels can be played out loud. What you may listen to differs per country, so check first.
+* FM radio, analogue voice channels and analogue microphones can be played out loud. What you may listen to differs per country, so check first.
 
 ## What the dongle finds
 
@@ -27,6 +27,7 @@ It is made for Europe and needs Android 17.
 | PMR446 | 446 | channel, privacy tone, or DMR colour code |
 | Business radio | 450 – 470 | the same, for shops, taxis and building sites |
 | Pagers | 169.4 – 169.8, 448 – 470 | P2000 and other networks: the numbers called, and whether anyone can read along |
+| Wireless microphones | 470 – 694, 823 – 832, 863 – 865 | analogue or digital, pilot tone |
 | LoRa | 433, 868 | LoRaWAN, Meshtastic or private, spreading factor |
 | Smart meters | 868.95 | what it measures, maker, number |
 | Building controls | 868 | Z-Wave, EnOcean, KNX, io-homecontrol (Somfy, Velux) and Evohome: who talks to whom, what they say, and whether it is encrypted |
@@ -66,7 +67,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
   analogue.
 * 5G reads right on signals made by [another 5G library](https://pypi.org/project/py3gpp/), and pagers read the same as in
   [multimon-ng](https://github.com/EliasOenal/multimon-ng) on signals we made. Neither has met a real mast yet.
-* 4G, Z-Wave and privacy tones are only tested on imitations made by our own tests.
+* 4G, Z-Wave, privacy tones and wireless microphones are only tested on imitations made by our own tests.
 * Building controls and 34 kinds of remotes and sensors read the same as in [rtl_433](https://github.com/merbanan/rtl_433), on signals
   we made and not yet on real ones. Any other remote or sensor is known by the shape of its signal only, and the app says so.
 
@@ -77,10 +78,10 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | File | Purpose | Lines of code |
 |---|---|---|
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
-| `Scanner.kt` | where to listen, for what, and going round | 149 |
+| `Scanner.kt` | where to listen, for what, and going round | 152 |
 | `Devices.kt` | what was heard lately | 57 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 377 |
-| `Voice.kt` | walkie-talkies, airband and sound | 204 |
+| `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 257 |
 | `Pagers.kt` | pager networks | 91 |
 | `Broadcast.kt` | FM radio | 83 |
 | `Traffic.kt` | aircraft and ships | 162 |
@@ -99,7 +100,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `RadioSource.kt` | the dongle, over USB | 177 |
 | `WifiSource.kt` | Wi-Fi | 113 |
 | `BluetoothSource.kt` | Bluetooth | 87 |
-| **Total** | | **3,426** |
+| **Total** | | **3,482** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

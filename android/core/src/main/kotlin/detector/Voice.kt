@@ -2,7 +2,7 @@ package detector
 
 import kotlin.math.*
 
-// Voices: walkie-talkies, business and marine radio on FM or DMR, and pilots on AM. And how to hear them.
+// Voices: walkie-talkies, business and marine radio on FM or DMR, pilots on AM, and wireless microphones. And how to hear them.
 
 const val TWO_WAY_RATE = 2_304_000
 const val NARROW_SHRINK = 48     // Leaves 48,000 samples a second
@@ -18,6 +18,15 @@ const val AM_CARRIER = 0.6       // Even the loudest sound leaves two thirds of 
 const val AM_SOUND = 0.2         // Below this it is a bare carrier, or too weak to tell
 const val EVEN_SWING = 0.2
 const val TALK_BLOCK = 960       // A fiftieth of a second
+
+const val MIC_WIDTH = 200_000
+const val MIC_STEP = 25_000
+const val MIC_SHRINK = 8         // Leaves 288,000 samples a second
+const val MIC_ALONE = 10.0       // Times louder than the air on either side
+const val MIC_GONE = 50_000.0    // Hz, as only noise swings this far
+const val PILOT = 0.5            // Share of its part of the sound
+const val SPOKEN = 0.6           // Share of the sound that people can hear
+const val TELEVISION_END = 694_000_000
 
 const val PLAY_RATE = 240_000
 const val PLAY_GAIN = 297
@@ -56,6 +65,8 @@ fun carrierShare(wave: Wave, width: Double): Double {
 // How much the strength swings around its average, where the signal is loudest.
 private fun swingOf(wave: Wave) = spreadOf(blocksOf(strengthOf(wave), minOf(wave.size, (wave.rate / 20).toInt())).maxBy { it.sum() })
 
+private fun swingOf(sound: FloatArray) = sqrt(sound.sumOf { it.toDouble() * it } / sound.size)
+
 // The usual distance from the average, as a share of the average.
 private fun spreadOf(samples: FloatArray): Double {
   val average = samples.average()
@@ -82,7 +93,7 @@ class TwoWay(group: String, channels: List<Channel>) : ChannelDetector(group, ch
 
   // Data keeps swinging just as far, while speech rises and falls with every word.
   private fun isEven(sound: FloatArray): Boolean {
-    val swings = blocksOf(sound, TALK_BLOCK).map { block -> sqrt(block.sumOf { it.toDouble() * it } / TALK_BLOCK).toFloat() }
+    val swings = blocksOf(sound, TALK_BLOCK).map { swingOf(it).toFloat() }
     return spreadOf(swings.toFloatArray()) < EVEN_SWING
   }
 
@@ -148,9 +159,50 @@ fun airbandChannels() = List(760 * 3) {
   Channel(118_000_000 + (it * 25_000 / 3.0).roundToInt(), "%d.%03d".format(name / 1000, name % 1000))
 }
 
+// Wireless microphones and headphones. One stands alone, while the television beside it fills whole blocks.
+class Microphones(override val group: String) : Detector {
+  override fun detect(capture: Capture): List<Sighting> {
+    val spectrum = spectrumOf(capture.wave, 4096)
+    fun power(hz: Int, width: Int) = spectrum.powerAt(capture.offsetOf(hz), width.toDouble())
+    fun middleOf(hz: Int): Int {
+      val powers = (-4..4).associateWith { power(hz + it * MIC_STEP, MIC_STEP) }
+      return hz + MIC_STEP * (powers.entries.sumOf { it.key * it.value } / powers.values.sum()).roundToInt()
+    }
+    val alone = (capture.hz - 1_000_000..capture.hz + 1_000_000 step MIC_STEP).filter { hz ->
+      power(hz, MIC_WIDTH) > MIC_ALONE * 4 * maxOf(power(hz - 6 * MIC_STEP, MIC_WIDTH / 4), power(hz + 6 * MIC_STEP, MIC_WIDTH / 4))
+    }
+    return alone.map { middleOf(middleOf(it)) }.distinct().mapNotNull { sightingAt(it, capture) }
+  }
+
+  private fun sightingAt(hz: Int, capture: Capture): Sighting? {
+    val wave = capture.channel(hz, MIC_WIDTH.toDouble(), MIC_SHRINK)
+    val sound = frequencyOf(wave)
+    val middle = sound.average().toFloat()
+    val tones = spectrumOf(Wave(FloatArray(sound.size) { sound[it] - middle }, FloatArray(sound.size), wave.rate), 2048)
+    val pilot = pilotIn(tones, 30_000..35_000)
+    val isStereo = pilotIn(tones, 17_000..21_000) != null
+    if (pilot == null && !isStereo && carrierShare(wave, MIC_WIDTH.toDouble()) > BARE_CARRIER) return null
+    val isSpoken = swingOf(wave) < FM_SWING && tones.powerAt(0.0, 30_000.0) > SPOKEN * tones.powerAt(0.0, 120_000.0)
+    val isAnalogue = pilot != null || isStereo || isSpoken
+    if (!isAnalogue && hz > TELEVISION_END) return null  // Up there it can be anything
+    return Sighting("$hz", if (isStereo) "Wireless headphones" else "Wireless microphone", megahertz(hz), capture.level(loudestPower(wave)), mapOf(
+      "Type" to if (isAnalogue) "Analogue FM" else "Digital",
+      "Pilot tone" to pilot?.let { "${(it / 1000.0).roundToInt()} kHz" },
+      "Encryption" to if (isAnalogue) "None" else null), if (isAnalogue) Station(hz, Sound.MICROPHONE) else null)
+  }
+
+  // A steady tone too high to hear, by which a receiver knows its own microphone, or that there are two channels.
+  private fun pilotIn(tones: Spectrum, range: IntRange): Int? {
+    val best = (range.first + 500..range.last - 500 step 100).maxBy { tones.powerAt(it.toDouble(), 500.0) }
+    val whole = tones.powerAt((range.first + range.last) / 2.0, (range.last - range.first).toDouble())
+    return best.takeIf { tones.powerAt(it.toDouble(), 500.0) > PILOT * whole }
+  }
+}
+
 enum class Sound(val width: Double, val loudest: Float) {
   AM(8_000.0, 1f),
   NARROW_FM(12_500.0, 3_000f),
+  MICROPHONE(30_000.0, 30_000f),
   WIDE_FM(30_000.0, 75_000f)
 }
 
@@ -163,7 +215,7 @@ class Player(val station: Station) {
   private var softened = 0f
 
   fun soundOf(capture: Capture): ShortArray {
-    val samples = if (station.sound == Sound.WIDE_FM) wideSound(capture.wave) else narrowSound(capture.wave)
+    val samples = if (station.sound >= Sound.MICROPHONE) wideSound(capture.wave) else narrowSound(capture.wave)
     return ShortArray(samples.size) { (samples[it] / station.sound.loudest * 24_000).coerceIn(-32_000f, 32_000f).toInt().toShort() }
   }
 
@@ -179,9 +231,10 @@ class Player(val station: Station) {
     return FloatArray(strength.size) { strength[it] / average - 1 }
   }
 
-  // Stations boost the high notes, so they have to be softened again.
+  // Stations and microphones boost the high notes, so they have to be softened again.
   private fun wideSound(wave: Wave): FloatArray {
     val shifts = shiftsOf(wave)
+    if (station.sound == Sound.MICROPHONE && swingOf(shifts) > MIC_GONE) return FloatArray(wave.size / SOUND_SHRINK)
     val sound = shrink(Wave(shifts, FloatArray(shifts.size), wave.rate), station.sound.width).i
     return FloatArray(sound.size) {
       softened = softened + 0.34f * (sound[it] - softened)
