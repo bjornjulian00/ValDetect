@@ -32,6 +32,7 @@ It is made for Europe and needs Android 17.
 | Smart meters | 868.95 | what it measures, maker, number |
 | Building controls | 868 | Z-Wave, EnOcean, KNX, io-homecontrol (Somfy, Velux) and Evohome: who talks to whom, what they say, and whether it is encrypted |
 | Remotes and sensors | 433, 868 | weather, tyre pressure, alarm sensors, and which remotes always send the same code |
+| Jammers | 433, 868, 1575 | something that drowns out GPS, or alarm sensors and remotes |
 | 5G masts | 758 – 821, 925 – 960 | cell number, band |
 | 4G masts | 758 – 821, 925 – 960 | cell number, band |
 | 2G masts | 921 – 960 | channel, colour code |
@@ -67,7 +68,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
   analogue.
 * 5G reads right on signals made by [another 5G library](https://pypi.org/project/py3gpp/), and pagers read the same as in
   [multimon-ng](https://github.com/EliasOenal/multimon-ng) on signals we made. Neither has met a real mast yet.
-* 4G, Z-Wave, privacy tones and wireless microphones are only tested on imitations made by our own tests.
+* 4G, Z-Wave, privacy tones, wireless microphones and jammers are only tested on imitations made by our own tests.
 * Building controls and 34 kinds of remotes and sensors read the same as in [rtl_433](https://github.com/merbanan/rtl_433), on signals
   we made and not yet on real ones. Any other remote or sensor is known by the shape of its signal only, and the app says so.
 
@@ -78,9 +79,9 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | File | Purpose | Lines of code |
 |---|---|---|
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
-| `Scanner.kt` | where to listen, for what, and going round | 152 |
+| `Scanner.kt` | where to listen, for what, and going round | 155 |
 | `Devices.kt` | what was heard lately | 57 |
-| `Maths.kt` | samples, filters, spectrum, checksums and error correction | 377 |
+| `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
 | `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 257 |
 | `Pagers.kt` | pager networks | 91 |
 | `Broadcast.kt` | FM radio | 83 |
@@ -88,6 +89,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `ShortRange.kt` | smart meters, building controls and LoRa | 289 |
 | `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 190 |
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 214 |
+| `Jammers.kt` | GPS and alarm jammers | 34 |
 | `Masts.kt` | 5G, 4G, 2G and TETRA | 354 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 290 |
 
@@ -100,7 +102,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `RadioSource.kt` | the dongle, over USB | 177 |
 | `WifiSource.kt` | Wi-Fi | 113 |
 | `BluetoothSource.kt` | Bluetooth | 87 |
-| **Total** | | **3,482** |
+| **Total** | | **3,521** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

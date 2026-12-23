@@ -47,23 +47,26 @@ private val meters = Meters("Smart meters")
 private val controls = BuildingControls("Building controls")
 private val remotes = Remotes("Remotes and sensors", listOf(433_070_000..434_790_000, 868_000_000..869_800_000),
   leaveOut = listOf(868_380_000..868_440_000, 868_850_000..869_050_000))
+private val jammers = Jammers("Jammers")
 private val masts4G = Cells("4G masts", Lte)
 private val masts5G = Cells("5G masts", Nr)
 private val masts2G = Masts2G("2G masts", gsmChannels())
 private val broadcast = Broadcast("FM radio", channelsFrom(87_500_000, 108_000_000, 100_000))
 
-val GROUPS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, microphones, lora, meters, controls, remotes, masts5G, masts4G, masts2G,
+val GROUPS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, microphones, lora, meters, controls, remotes, jammers, masts5G, masts4G, masts2G,
   broadcast).map { it.group }
 
 val STOPS =
   listOf(
     Stop(1_090_000_000, ADSB_RATE, 496, 1.0, listOf(aircraft)),
+    Stop(QUIET_HZ, SHORT_RANGE_RATE, 328, 0.05, listOf(jammers)),
+    Stop(GPS_HZ, SHORT_RANGE_RATE, 328, 0.1, listOf(jammers)),
     Stop(156_750_000, TWO_WAY_RATE, 402, 0.5, listOf(marine)),
     Stop(161_300_000, TWO_WAY_RATE, 402, 2.0, listOf(marine, ships)),
     Stop(169_600_000, TWO_WAY_RATE, 402, 2.0, listOf(pagers)),
     Stop(446_100_000, TWO_WAY_RATE, 402, 1.0, listOf(pmr)),
-    Stop(433_920_000, SHORT_RANGE_RATE, 328, 2.0, listOf(remotes, lora)),
-    Stop(868_950_000, SHORT_RANGE_RATE, 328, 3.0, listOf(meters, controls, lora, remotes))) +
+    Stop(433_920_000, SHORT_RANGE_RATE, 328, 2.0, listOf(remotes, lora, jammers)),
+    Stop(868_950_000, SHORT_RANGE_RATE, 328, 3.0, listOf(meters, controls, lora, remotes, jammers))) +
   sweep(391_000_000, 394_500_000, TETRA_RATE, 402, 1.1, tetra) +
   sweep(421_000_000, 429_000_000, TETRA_RATE, 402, 1.1, tetra) +
   sweep(449_000_000, 469_000_000, TWO_WAY_RATE, 402, 0.5, business, pagers) +

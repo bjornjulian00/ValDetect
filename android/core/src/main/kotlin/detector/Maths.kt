@@ -25,9 +25,11 @@ class Capture(val wave: Wave, val hz: Int, private val gain: Int) {
 
   fun channel(target: Int, width: Double, shrink: Int) = channel(wave, offsetOf(target), width, shrink)
 
+  fun powersAt(target: Int, width: Double) = blocks.map { it.powerAt(offsetOf(target), width) }
+
   // Where a channel gets so many times louder than when it is quiet. A gap of only a few blocks does not end a burst.
   fun burstsAt(target: Int, width: Double, times: Double, gap: Int): List<Burst> {
-    val powers = blocks.map { it.powerAt(offsetOf(target), width) }
+    val powers = powersAt(target, width)
     val loud = times * powers.sorted().getOrElse(powers.size / 4) { 0.0 }
     val runs = ArrayList<IntRange>()
     for (block in powers.indices.filter { powers[it] > loud }) {

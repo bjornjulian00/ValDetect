@@ -82,6 +82,23 @@ class ShortRangeTest {
   }
 
   @Test
+  fun knowsJammersFromSignals() {
+    val jammers = Jammers("Jammers")
+    fun found(hz: Int, signal: Wave, seconds: Double) = Air(hz, 2_000_000, 0.3).let {
+      it.add(signal.part(0, (signal.rate * seconds).toInt()), hz - 50_000, -20.0)
+      jammers.detect(it.capture()).map { jammer -> "${jammer.where}, ${jammer.facts["Covers"]}" }
+    }
+    val whistle = transmitFm(DoubleArray(700_000), 2e6)
+    val sweeping = transmitFm(DoubleArray(700_000) { (it % 40 - 20) * 50_000.0 }, 2e6)
+    assertEquals(emptyList(), found(QUIET_HZ, whistle, 0.0))
+    assertEquals(emptyList(), found(GPS_HZ, whistle, 0.3))
+    assertEquals(emptyList(), found(433_920_000, whistle, 0.2))
+    assertEquals(listOf("1575.42 MHz, The whole band"), found(GPS_HZ, sweeping, 0.3))
+    assertEquals(listOf("433.92 MHz, The whole band"), found(433_920_000, sweeping, 0.3))
+    assertEquals(listOf("433.87 MHz, One channel"), found(433_920_000, whistle, 0.3))
+  }
+
+  @Test
   fun listsEachSignalOnce() {
     val air = Air(868_950_000, 2_000_000, 1.0)
     air.add(lora(10, 250_000, 0x12), 869_525_000, -15.0, 0.1)
