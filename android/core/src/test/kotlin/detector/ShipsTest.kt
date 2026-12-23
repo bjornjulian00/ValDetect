@@ -53,4 +53,11 @@ class ShipsTest {
     assertEquals("Cargo", found.facts["Kind"])
     assertEquals("NEW YORK", found.facts["Going to"])
   }
+
+  @Test
+  fun readsAShortMessageAtTheVeryEnd() {
+    val air = Air(161_500_000, TWO_WAY_RATE, 0.026)
+    air.add(transmit(":5M67FC000G?"), AIS_CHANNELS[0], -30.0, 0.01)
+    assertEquals("366053209", Ships("Ships").detect(air.capture()).single().key)
+  }
 }

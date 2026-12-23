@@ -11,9 +11,10 @@ const val METER_SURE = 0.8
 val THREE_OF_SIX = listOf("010110", "001101", "001110", "001011", "011100", "011001", "011010", "010011", "101100", "100101",
   "100110", "100011", "110100", "110001", "110010", "101001").map { it.toInt(2) }
 
-val METER_KINDS = mapOf(0x02 to "Electricity", 0x03 to "Gas", 0x04 to "Heat", 0x06 to "Hot water", 0x07 to "Water", 0x08 to "Heat cost allocator",
-  0x0a to "Cooling", 0x0b to "Cooling", 0x0c to "Heat", 0x0d to "Heating and cooling", 0x16 to "Cold water", 0x1a to "Smoke detector",
-  0x1b to "Room sensor", 0x31 to "Gateway", 0x36 to "Repeater", 0x37 to "Repeater")
+val METER_KINDS = mapOf(0x02 to "Electricity meter", 0x03 to "Gas meter", 0x04 to "Heat meter", 0x06 to "Hot water meter",
+  0x07 to "Water meter", 0x08 to "Heat cost allocator", 0x0a to "Cooling meter", 0x0b to "Cooling meter", 0x0c to "Heat meter",
+  0x0d to "Heating and cooling meter", 0x16 to "Cold water meter", 0x1a to "Smoke detector", 0x1b to "Room sensor",
+  0x31 to "Gateway", 0x36 to "Repeater", 0x37 to "Repeater")
 
 class Meters(override val group: String) : Detector {
   override fun detect(capture: Capture): List<Sighting> {
@@ -68,8 +69,7 @@ class Meters(override val group: String) : Detector {
     val code = header[2] + 256 * header[3]
     val maker = listOf(code shr 10, code shr 5, code).map { (64 + (it and 31)).toChar() }.joinToString("")
     val serial = (7 downTo 4).joinToString("") { "%02X".format(header[it]) }
-    val kind = METER_KINDS[header[9]] ?: "Other"
-    val sighting = Sighting(maker + serial, "$kind meter".replace("Other meter", "Meter"), "$maker $serial", level)
+    val sighting = Sighting(maker + serial, METER_KINDS[header[9]] ?: "Meter", "$maker $serial", level)
     sighting.facts["Maker"] = maker
     sighting.facts["Serial number"] = serial
     sighting.facts["Version"] = header[8].toString()

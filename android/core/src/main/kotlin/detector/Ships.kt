@@ -26,7 +26,8 @@ class Ships(override val group: String) : Detector {
         val levels = IntArray((sound.size - phase) / AIS_SYMBOL) { if (sound[phase + it * AIS_SYMBOL] > 0) 1 else 0 }
         for (message in messagesIn(levels)) {
           val from = phase + message.start * AIS_SYMBOL
-          val part = Wave(wave.i.copyOfRange(from, from + 800), wave.q.copyOfRange(from, from + 800), wave.rate)
+          val to = minOf(from + 800, wave.size)
+          val part = Wave(wave.i.copyOfRange(from, to), wave.q.copyOfRange(from, to), wave.rate)
           found.add(sightingFrom(message.bits, hz, capture.level(loudestPower(part))) ?: continue)
         }
       }

@@ -86,7 +86,7 @@ There is no test on a phone or with a real dongle yet.
 | `Tetra.kt` | TETRA | 141 |
 | `Airband.kt` | airband | 35 |
 | `Aircraft.kt` | aircraft | 90 |
-| `Ships.kt` | ships | 112 |
+| `Ships.kt` | ships | 113 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 360 |
 
 `android/app/src/main/kotlin/detector/app`, the app:
