@@ -126,6 +126,6 @@ To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 
 
 ## Licence
 
-`Dongle.kt` is based on the [maker's driver](https://github.com/rtlsdrblog/rtl-sdr-blog), and `Formats.kt` and part of `ShortRange.kt`
-on what the people behind [rtl_433](https://github.com/merbanan/rtl_433) worked out. Both are GPL-2.0, so if you give the app to
-someone, give them the source under the same licence.
+[GPL-3.0](LICENSE). `Dongle.kt` is based on the [maker's driver](https://github.com/rtlsdrblog/rtl-sdr-blog), and `Formats.kt` and
+part of `ShortRange.kt` on what the people behind [rtl_433](https://github.com/merbanan/rtl_433) worked out. Both are GPL too, so if
+you give the app to someone, give them the source under the same licence.
