@@ -21,7 +21,7 @@ const val STREAM_TIMEOUT = 1000L
 const val BLOCKS = 16
 const val BLOCK_BYTES = 64 * 1024
 
-// Everything the dongle can hear. It goes round all groups, or stays with the one that is folded out.
+// Everything the dongle can hear. It goes round all groups, or stays with the one that is folded out, or the device that is opened.
 class RadioSource(context: Context) : Source(context, "Radio", R.drawable.radio, "dB", emptyList()) {
   private val usb = context.getSystemService(UsbManager::class.java)
   @Volatile private var playing: Station? = null
@@ -74,9 +74,11 @@ class RadioSource(context: Context) : Source(context, "Radio", R.drawable.radio,
       val scanner = Scanner(dongle, STOPS, devices, ::showFrequency) { speaker.write(it, 0, it.size) }
       while (isOnScreen) {
         scanner.lockedTo = unfolded.singleOrNull() ?: ""
+        scanner.following = opened
         scanner.station = playing
         scanner.step()
       }
+      scanner.finish()
       dongle.stop()
     } finally {
       link.close()

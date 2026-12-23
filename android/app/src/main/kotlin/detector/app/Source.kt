@@ -10,12 +10,15 @@ import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.runtime.*
+import detector.Device
 import detector.Devices
 import detector.Station
 import java.util.concurrent.Executors
 
 const val SECOND = 1000L
 val LOCATION = listOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
+
+fun counted(count: Int, thing: String) = if (count == 1) "1 $thing" else "$count ${thing}s"
 
 // The button at the top right.
 class Action(val label: String, val run: () -> Unit)
@@ -28,6 +31,8 @@ abstract class Source(protected val context: Context, val name: String, val icon
   var action by mutableStateOf<Action?>(null)
     protected set
   var unfolded by mutableStateOf(emptySet<String>())
+    protected set
+  var opened by mutableStateOf("")  // The device to show everything about
     protected set
   var known by mutableStateOf<Set<String>?>(null)  // What to leave out, while only new devices are shown
     private set
@@ -60,6 +65,12 @@ abstract class Source(protected val context: Context, val name: String, val icon
 
   open fun toggle(group: String) {
     unfolded = if (group in unfolded) unfolded - group else unfolded + group
+  }
+
+  // A device alone in its group takes that along, so it stays in sight when others turn up.
+  fun open(device: Device, isAlone: Boolean) {
+    opened = if (opened == device.id) "" else device.id
+    if (isAlone && (device.group in unfolded) != (opened == device.id)) toggle(device.group)
   }
 
   fun toggleNew() {

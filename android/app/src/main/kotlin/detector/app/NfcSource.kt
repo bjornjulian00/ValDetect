@@ -53,6 +53,7 @@ class NfcSource(context: Context) : Source(context, "NFC", R.drawable.contactles
     }
     devices.hear(found.name, found)
     unfolded = setOf(found.name)
+    opened = found.key
   }
 
   // A badge that is asked something it does not know falls silent, until it is greeted again.

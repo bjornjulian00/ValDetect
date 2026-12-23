@@ -2,10 +2,12 @@ package detector
 
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
 
 const val LAPS_TO_FORGET = 3
 const val LOUD_ENOUGH = 10  // dB above empty air
 const val SHORT_RANGE_RATE = 2_000_000
+const val FOLLOW_SECONDS = 0.25  // At least, so that the graph of a device you walk towards shows the last ten seconds
 
 interface Detector {
   val group: String
@@ -101,18 +103,22 @@ abstract class ChannelDetector(override val group: String, private val channels:
   }
 }
 
-// Takes the dongle round every stop, or only those of one group while locked to it.
+// Takes the dongle round every stop, only those of one group while locked to it, or just one while following a device in it.
+// What was heard at a stop is looked into while the dongle already listens at the next.
 class Scanner(private val dongle: Dongle, private val stops: List<Stop>, private val devices: Devices,
   private val onTune: (Int) -> Unit, private val onSound: (ShortArray) -> Unit) {
   var lockedTo = ""
+  var following = ""
   var station: Station? = null  // Set to stay on one signal and hear it
   private var player: Player? = null
   private var next = 0
   private val lapStarts = ArrayDeque<Long>()
+  private var looking = CompletableFuture.completedFuture<Void>(null)
 
   fun step() {
     station?.let { return play(it) }
     player = null
+    devices.all().find { it.id == following && it.group == lockedTo }?.stop?.let { return listen(it, maxOf(it.seconds, FOLLOW_SECONDS)) }
     val route = stops.filter { stop -> stop.detectors.any { it.group == lockedTo } }.ifEmpty { stops }
     if (next >= route.size) next = 0
     if (lockedTo != "") lapStarts.clear()
@@ -135,13 +141,23 @@ class Scanner(private val dongle: Dongle, private val stops: List<Stop>, private
     if (lapStarts.size > LAPS_TO_FORGET) devices.forgetBefore(lapStarts.removeFirst())
   }
 
-  private fun listen(stop: Stop) {
+  private fun listen(stop: Stop, seconds: Double = stop.seconds) {
     onTune(stop.hz)
     if (!dongle.tune(stop.hz, stop.rate, stop.gain)) return
-    val capture = dongle.read(stop.hz, stop.seconds)
-    for (detector in stop.detectors.filter { lockedTo == "" || it.group == lockedTo }) {
-      for (sighting in detector.detect(capture)) devices.hear(detector.group, sighting, "${detector.group}/${sighting.key}")
-    }
+    val capture = dongle.read(stop.hz, seconds)
+    val wanted = stop.detectors.filter { lockedTo == "" || it.group == lockedTo }
+    finish()  // One at a time, so that they never pile up
+    looking = CompletableFuture.runAsync { for (detector in wanted) look(detector, capture, stop) }
+  }
+
+  // One detector that trips over a strange signal does not take the rest down with it.
+  private fun look(detector: Detector, capture: Capture, stop: Stop) {
+    val found = runCatching { detector.detect(capture) }.getOrDefault(emptyList())
+    for (sighting in found) devices.hear(detector.group, sighting, "${detector.group}/${sighting.key}", stop)
+  }
+
+  fun finish() {
+    looking.join()
   }
 }
 

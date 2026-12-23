@@ -45,7 +45,7 @@ class BluetoothSource(context: Context, private val makers: Makers) :
       restartAt = 0
       return
     }
-    status = "${if (isActive) "Active" else "Passive"}, ${devices.all().size} devices"
+    status = "${if (isActive) "Active" else "Passive"}, ${counted(devices.all().size, "device")}"
     action = Action(if (isActive) "Go passive" else "Go active") {
       isActive = !isActive
       restartAt = 0

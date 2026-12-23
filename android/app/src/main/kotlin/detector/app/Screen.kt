@@ -86,7 +86,6 @@ fun Screen(sources: List<Source>, first: Int = 0) {
 // Groups that fold out, except that a device alone in its group is shown right away.
 @Composable
 private fun DeviceList(source: Source, edges: PaddingValues) {
-  var opened by rememberSaveable { mutableStateOf("") }
   var now by remember { mutableLongStateOf(clock()) }
   LaunchedEffect(Unit) {
     while (true) {
@@ -107,11 +106,9 @@ private fun DeviceList(source: Source, edges: PaddingValues) {
     if (!isAlone) rows.add("group $group" to { Header(group, devices.size, isUnfolded, it) { source.toggle(group) } })
     if (!isAlone && !isUnfolded) continue
     for (device in devices) {
-      val isOpen = if (isAlone) isUnfolded else opened == device.id
+      val isOpen = source.opened == device.id
       rows.add("device ${device.id}" to {
-        DeviceRow(device, source.unit, isAlone, isOpen, it) {
-          if (isAlone) source.toggle(group) else opened = if (isOpen) "" else device.id
-        }
+        DeviceRow(device, source.unit, isAlone, isOpen, it) { source.open(device, isAlone) }
       })
       if (isOpen) rows.add("details ${device.id}" to { Details(device, source.unit, now, source::play, it) })
     }

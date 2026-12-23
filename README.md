@@ -13,7 +13,8 @@ It is made for Europe and needs Android 17.
 * Only the tab on the screen listens. Leave the app and every radio stops.
 * Encrypted traffic is never decrypted. You see that it is there, how loud it is, and what it says about itself in the open.
 * What pager messages say is not shown, even when they are not encrypted.
-* Tap a group to fold it out, and tap a device for its details. The dongle stays with the group that is folded out.
+* Tap a group to fold it out, and tap a device for its details. The dongle stays with what you open, so the signal graph is quick
+  enough to walk towards a device.
 * "Only new" hides everything found so far, so that whatever turns up next stands out.
 * FM radio, analogue voice channels and analogue microphones can be played out loud. What you may listen to differs per country, so check first.
 
@@ -84,7 +85,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | File | Purpose | Lines of code |
 |---|---|---|
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
-| `Scanner.kt` | where to listen, for what, and going round | 155 |
+| `Scanner.kt` | where to listen, for what, and going round | 171 |
 | `Devices.kt` | what was heard lately | 57 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
 | `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 257 |
@@ -95,7 +96,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 190 |
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 214 |
 | `Jammers.kt` | GPS and alarm jammers | 34 |
-| `Masts.kt` | 5G, 4G, 2G and TETRA | 354 |
+| `Masts.kt` | 5G, 4G, 2G and TETRA | 357 |
 | `Badges.kt` | what a badge tells a reader | 85 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 290 |
 
@@ -103,13 +104,13 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 
 | File | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 193 |
-| `Source.kt` | what the tabs share | 99 |
-| `RadioSource.kt` | the dongle, over USB | 177 |
+| `Screen.kt` | everything you see | 190 |
+| `Source.kt` | what the tabs share | 110 |
+| `RadioSource.kt` | the dongle, over USB | 179 |
 | `WifiSource.kt` | Wi-Fi | 113 |
 | `BluetoothSource.kt` | Bluetooth | 87 |
-| `NfcSource.kt` | NFC | 69 |
-| **Total** | | **3,692** |
+| `NfcSource.kt` | NFC | 70 |
+| **Total** | | **3,722** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

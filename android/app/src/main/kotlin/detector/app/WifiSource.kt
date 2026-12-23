@@ -42,7 +42,7 @@ class WifiSource(context: Context, private val makers: Makers) : Source(context,
     devices.forgetBefore(clock() - pause * FORGET_SCANS - PAUSE_MILLIS)
     if (!isReady(wifi.isWifiEnabled, Settings.Panel.ACTION_WIFI)) return
     action = null
-    status = "${devices.all().size} access points, a scan every ${pause / SECOND} s"
+    status = "${counted(devices.all().size, "access point")}, a scan every ${pause / SECOND} s"
     if (clock() - scannedAt >= pause && wifi.startScan()) scannedAt = clock()
     heardUpTo = maxOf(heardUpTo, SystemClock.elapsedRealtimeNanos() / 1000 - FRESH_MICROS)
     val fresh = wifi.scanResults.filter { it.timestamp > heardUpTo }

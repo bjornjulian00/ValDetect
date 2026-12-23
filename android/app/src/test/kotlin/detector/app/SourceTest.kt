@@ -104,7 +104,7 @@ class SourceTest {
     assertEquals("Hold a badge against the phone", nfc.status)
     reader.dispatchTagDiscovered(classic())
     assertEquals(listOf("MIFARE Classic 1K, Number 1234ABCD"), nfc.devices.all().map { "${it.name}, ${it.where}" })
-    assertEquals(setOf("MIFARE Classic 1K"), nfc.unfolded)
+    assertEquals("1234ABCD", nfc.opened)
     nfc.stop()
     expect(false) { reader.isInReaderMode }
   }

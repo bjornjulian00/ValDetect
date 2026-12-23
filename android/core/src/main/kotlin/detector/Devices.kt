@@ -19,8 +19,8 @@ class Sighting(val key: String, name: String, where: String, val level: Int, fac
   val facts = facts.mapValues { readable(it.value) }.filterValues { it != "" }
 }
 
-// The same thing, with everything it gave away since it was first heard.
-class Device(val id: String, val group: String, val latest: Sighting, before: Device?) {
+// The same thing, with everything it gave away since it was first heard, and the stop where the dongle last heard it.
+class Device(val id: String, val group: String, val latest: Sighting, before: Device?, val stop: Stop?) {
   val name: String = if (latest.name == latest.key && before != null) before.name else latest.name
   val where: String = latest.where.ifEmpty { before?.where.orEmpty() }
   val facts: Map<String, String> = before?.facts.orEmpty() + latest.facts
@@ -41,8 +41,8 @@ class Devices {
   private val table = Recent<String, Device>(DEVICES_KEPT)
 
   @Synchronized
-  fun hear(group: String, sighting: Sighting, id: String = sighting.key) {
-    table[id] = Device(id, group, sighting, table[id])
+  fun hear(group: String, sighting: Sighting, id: String = sighting.key, stop: Stop? = null) {
+    table[id] = Device(id, group, sighting, table[id], stop)
   }
 
   @Synchronized

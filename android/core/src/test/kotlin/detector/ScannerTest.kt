@@ -11,23 +11,29 @@ class ScannerTest {
   private val stops = listOf("A", "B", "A").mapIndexed { n, group -> Stop(100_000_000 + n, 2_048_000, 0, 0.001, listOf(Always(group))) }
   private val scanner = Scanner(Dongle(PretendDongle(1)), stops, devices, {}, {})
 
+  private fun after(steps: Int): Map<String, Int> {
+    repeat(steps) { scanner.step() }
+    scanner.finish()
+    return devices.all().associate { it.group to it.times }
+  }
+
   @Test
-  fun goesRoundAndLocks() {
-    repeat(4) { scanner.step() }
-    assertEquals(mapOf("A" to 3, "B" to 1), devices.all().associate { it.group to it.times })
+  fun goesRoundLocksAndFollows() {
+    assertEquals(mapOf("A" to 3, "B" to 1), after(4))
     scanner.lockedTo = "B"
-    repeat(3) { scanner.step() }
-    assertEquals(mapOf("A" to 3, "B" to 4), devices.all().associate { it.group to it.times })
+    assertEquals(mapOf("A" to 3, "B" to 4), after(3))
+    scanner.lockedTo = "A"
+    scanner.following = "A/one"
+    assertEquals(mapOf("A" to 7, "B" to 4), after(4))
+    assertEquals("100 MHz", devices.all().find { it.group == "A" }?.where)
   }
 
   @Test
   fun forgetsWhatWentQuiet() {
     devices.hear("C", Sighting("gone", "Gone", "", -50))
     Thread.sleep(5)
-    repeat(3 * LAPS_TO_FORGET) { scanner.step() }
-    assertEquals(3, devices.all().size)
-    scanner.step()
-    assertEquals(2, devices.all().size)
+    assertEquals(setOf("A", "B", "C"), after(3 * LAPS_TO_FORGET).keys)
+    assertEquals(setOf("A", "B"), after(1).keys)
   }
 
   @Test

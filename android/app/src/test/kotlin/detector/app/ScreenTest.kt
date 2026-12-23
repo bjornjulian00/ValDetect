@@ -29,6 +29,7 @@ class ScreenTest {
 
     override fun order(found: Set<String>) = groups?.sortedBy { it !in found } ?: found
     override fun listen() {}
+    fun open(name: String) = open(devices.all().first { it.name == name }, isAlone = true)
 
     fun hear(group: String, name: String, where: String, level: Int, vararg facts: Pair<String, String>) {
       val station = if (group == "PMR446") Station(446_043_750, Sound.NARROW_FM) else null
@@ -52,7 +53,7 @@ class ScreenTest {
     radio.hear("PMR446", "Channel 4", "446.0438 MHz", -48, "Type" to "Analogue FM", "Privacy tone" to "88.5 Hz")
     radio.hear("Smart meters", "Water meter", "BMT 18161270", -77, "Maker" to "BMT")
     draw("radio", 0)
-    radio.toggle("PMR446")
+    radio.open("Channel 4")
     draw("details", 0)
   }
 
@@ -93,7 +94,7 @@ class ScreenTest {
     nfc.hear("MIFARE DESFire EV2", "MIFARE DESFire EV2", "Number 04612A9A7B5C80", 0)
     nfc.hear("MIFARE DESFire EV2", "MIFARE DESFire EV2", "Number 0461B0125D5C80", 0)
     nfc.hear("HID Seos", "HID Seos", "Randomized number", 0)
-    nfc.toggle("MIFARE Classic 1K")
+    nfc.open("MIFARE Classic 1K")
     draw("nfc", 3)
   }
 
