@@ -22,6 +22,7 @@ class Sighting(val key: String, name: String, where: String, val level: Int, fac
 // The same thing, with everything it gave away since it was first heard.
 class Device(val id: String, val group: String, val latest: Sighting, before: Device?) {
   val name: String = if (latest.name == latest.key && before != null) before.name else latest.name
+  val where: String = latest.where.ifEmpty { before?.where.orEmpty() }
   val facts: Map<String, String> = before?.facts.orEmpty() + latest.facts
   val levels: List<Int> = (before?.levels.orEmpty() + latest.level).takeLast(LEVELS_KEPT)
   val best: Int = maxOf(latest.level, before?.best ?: latest.level)

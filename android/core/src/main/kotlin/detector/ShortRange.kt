@@ -2,7 +2,7 @@ package detector
 
 import kotlin.math.*
 
-// Things in and around the house on the free bands at 433 and 868 MHz: meters, smart homes, LoRa and remotes.
+// Things in and around the house on the free bands at 433 and 868 MHz: meters, smart homes and LoRa.
 
 const val SURE_ENOUGH = 0.8  // How closely an opening has to match, out of 1. The check sum decides the rest
 
@@ -189,93 +189,5 @@ class Sweeps(private val channel: LoraChannel, private val wave: Wave, private v
       best = n
     }
     return Tone(best, most, most * size / (total + 1e-12))
-  }
-}
-
-const val BURST_RATE = 250_000
-const val BURST_WIDTH = 220_000.0  // Wide enough for both tones of any FSK sensor
-const val BURST_STEP = 50_000
-const val BURST_BLOCK = 128        // Half a millisecond
-const val BURST_LOUD = 15.0        // Times louder than the quiet
-const val BURST_GAP = 40           // Blocks of quiet that end a burst
-const val BURST_SHORTEST = 6       // Blocks
-const val GHOST = 10.0             // Times weaker than the signal it comes from
-const val CLIMB_SAMPLES = 50       // A fifth of a millisecond
-const val CLIMB_HZ = 1_500
-val PULSE_MICROS = 100..3_000      // Shorter is noise or speech, longer is a bare carrier
-
-// Doorbells, car keys, weather stations and the rest: short bursts with no name in them. They are told apart by where
-// they send, how they send, and how short their shortest pulse is.
-class Bursts(override val group: String, private val bands: List<IntRange>, private val leaveOut: List<IntRange>) : Detector {
-  private class Burst(val hz: Int, val start: Int, val end: Int, val power: Double) {
-    fun overlaps(other: Burst) = start < other.end && other.start < end
-    fun isBeside(other: Burst) = overlaps(other) && abs(hz - other.hz) <= 4 * BURST_STEP
-  }
-
-  private data class Shape(val hz: Int, val isSwitching: Boolean, val micros: Int)
-
-  override fun detect(capture: Capture): List<Sighting> {
-    val band = bands.find { capture.hz in it } ?: return emptyList()
-    val bursts = (band step BURST_STEP).flatMap { burstsAt(it, capture) }
-    val loudest = bursts.filter { burst ->
-      // A signal too strong for the dongle also turns up weaker in other places, at the same moment
-      bursts.none { it.isBeside(burst) && it.power > burst.power || it.overlaps(burst) && it.power > GHOST * burst.power }
-    }
-    val shapes = loudest.groupBy { burst -> shapeOf(burst, bursts.filter { it.isBeside(burst) }, capture) }
-    return shapes.mapNotNull { (shape, same) -> shape?.let { sightingFrom(it, same, capture) } }
-  }
-
-  private fun burstsAt(hz: Int, capture: Capture): List<Burst> {
-    val wave = capture.channel(hz, 2.0 * BURST_STEP, (capture.wave.rate / BURST_RATE).toInt())
-    val powers = List(wave.size / BURST_BLOCK) { powerOf(wave, it * BURST_BLOCK, BURST_BLOCK) }
-    val loud = powers.sorted()[powers.size / 4] * BURST_LOUD
-    val runs = ArrayList<IntRange>()
-    for (block in powers.indices.filter { powers[it] > loud }) {
-      val isSame = runs.isNotEmpty() && block - runs.last().last <= BURST_GAP
-      runs.add(if (isSame) runs.removeLast().first..block else block..block)
-    }
-    return runs.filter { it.last - it.first >= BURST_SHORTEST }.map { run -> Burst(hz, run.first, run.last + 1, run.maxOf { powers[it] }) }
-  }
-
-  private fun shapeOf(burst: Burst, parts: List<Burst>, capture: Capture): Shape? {
-    val middle = (parts.sumOf { it.hz * it.power } / parts.sumOf { it.power }).toInt()
-    val shrink = (capture.wave.rate / BURST_RATE).toInt()
-    val part = capture.wave.part(burst.start * BURST_BLOCK * shrink, burst.end * BURST_BLOCK * shrink)
-    val wave = channel(part, capture.offsetOf(middle), BURST_WIDTH, shrink)
-    val strength = averaged(strengthOf(wave), 5)
-    val sound = averaged(frequencyOf(wave), 5)
-    val half = strength.sorted()[strength.size * 9 / 10] / 2
-    val loud = sound.filterIndexed { n, _ -> strength[n] > half }.sorted()
-    if (loud.size < 100) return null
-    val low = loud[loud.size / 10]
-    val high = loud[loud.size * 9 / 10]
-    val hz = middle + ((low + high) / 2).toInt()
-    if (leaveOut.any { hz in it } || isLora(sound)) return null
-    val isSwitching = strength.count { it < half } > strength.size / 10
-    val pulse = if (isSwitching) shortestRun(strength, half) else shortestRun(sound, (low + high) / 2)
-    val micros = (pulse * 1e4 / wave.rate).roundToInt() * 100
-    return if (micros in PULSE_MICROS) Shape((hz / 20_000.0).roundToInt() * 20_000, isSwitching, micros) else null
-  }
-
-  // LoRa climbs steadily through its channel, where the rest hops between two places or stays in one.
-  private fun isLora(sound: FloatArray): Boolean {
-    return (0 until sound.size - CLIMB_SAMPLES).count { sound[it + CLIMB_SAMPLES] - sound[it] > CLIMB_HZ } > 0.55 * sound.size
-  }
-
-  // Of all the stretches above or below a level, the length that a tenth of them are shorter than.
-  private fun shortestRun(samples: FloatArray, middle: Float): Int {
-    val changes = listOf(0) + (1 until samples.size).filter { samples[it] > middle != samples[it - 1] > middle }
-    val runs = changes.zipWithNext { one, next -> next - one }.filter { it > 4 }.sorted()
-    return runs.getOrElse(runs.size / 10) { samples.size }
-  }
-
-  private fun sightingFrom(shape: Shape, bursts: List<Burst>, capture: Capture): Sighting {
-    val first = bursts.first()
-    return Sighting(shape.toString(), if (shape.isSwitching) "Remote or sensor" else "Sensor", megahertz(shape.hz), capture.level(first.power), mapOf(
-      "Modulation" to if (shape.isSwitching) "On-off keying (OOK)" else "Frequency shift (FSK)",
-      "Shortest pulse" to "${shape.micros} µs",
-      "Identified by" to "Signal shape only",
-      "Duration" to "${(first.end - first.start) * BURST_BLOCK * 1000 / BURST_RATE} ms",
-      "Bursts" to "${bursts.size} in a row"))
   }
 }

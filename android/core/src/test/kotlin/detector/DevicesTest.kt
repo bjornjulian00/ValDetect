@@ -7,10 +7,11 @@ class DevicesTest {
 
   @Test
   fun remembersWhatWasSaidBefore() {
-    devices.hear("Ships", Sighting("244", "EVER DIADEM", "", -40, mapOf("Kind" to "Cargo", "Speed" to "3 kt")))
+    devices.hear("Ships", Sighting("244", "EVER DIADEM", "Rotterdam", -40, mapOf("Kind" to "Cargo", "Speed" to "3 kt")))
     devices.hear("Ships", Sighting("244", "244", "", -50, mapOf("Speed" to "4 kt", "Course" to null)))
     val ship = devices.all().single()
     assertEquals("EVER DIADEM", ship.name)
+    assertEquals("Rotterdam", ship.where)
     assertEquals(mapOf("Kind" to "Cargo", "Speed" to "4 kt"), ship.facts)
     assertEquals(listOf(-40, -50), ship.levels)
     assertEquals(-40, ship.best)

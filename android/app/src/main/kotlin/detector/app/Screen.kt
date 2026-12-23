@@ -138,9 +138,9 @@ private fun Header(name: String, count: Int, isUnfolded: Boolean, shapes: ListIt
 private fun DeviceRow(device: Device, unit: String, isAlone: Boolean, isOpen: Boolean, shapes: ListItemShapes, onClick: () -> Unit) {
   val isNamesake = device.name == device.group  // Access points are, so below the name of their network they go by the rest
   val (title, subtitle) = when {
-    isNamesake && !isAlone -> device.latest.where to null
-    isNamesake || !isAlone -> device.name to device.latest.where
-    else -> device.name to "${device.group}, ${device.latest.where}"
+    isNamesake && !isAlone -> device.where to null
+    isNamesake || !isAlone -> device.name to device.where
+    else -> device.name to "${device.group}, ${device.where}"
   }
   SegmentedListItem(selected = isOpen, onClick = onClick, shapes = shapes, colors = cardColors(),
     supportingContent = subtitle?.let { { Text(it) } },

@@ -104,6 +104,7 @@ class Cells(override val group: String, private val signals: CellSignals) : Dete
   private val wanted = signals.offsets.flatMap { offset -> List(3) { Wanted(offset, it) } }
 
   override fun detect(capture: Capture): List<Sighting> {
+    if (capture.wave.size < signals.repeats * signals.period + CELL_SYMBOL) return emptyList()
     val peaks = search(capture.wave)
     val best = peaks.maxBy { it.match }
     return peaks.filter { it.offset == best.offset }.mapNotNull { sightingOf(it, capture) }

@@ -72,7 +72,7 @@ class Fourier(private val size: Int) {
 const val ROUNDING = 1e-5  // The noise from fitting each sample in eight bits, all there is with nothing plugged in
 
 class Spectrum(private val power: FloatArray, val binHz: Double) {
-  val floor = power.sorted()[power.size / 4].toDouble()  // A quarter of the way up is empty air, even on a busy band
+  val floor by lazy { power.sorted()[power.size / 4].toDouble() }  // A quarter of the way up is empty air, even on a busy band
 
   private fun binAt(offset: Double) = (offset / binHz).roundToInt() + power.size / 2
 
@@ -251,26 +251,29 @@ fun likeness(samples: FloatArray, start: Int, spacing: Double, pattern: String):
   return (match - middle * ones) / sqrt((squares - sum * middle) * even + 1e-9)
 }
 
-// Reads the bits after a known pattern, which may arrive upside down. Cheap transmitters run a little fast or slow, so
-// each change of level is used to put us back in step.
+// Reads the bits after a known pattern, which may arrive upside down. Cheap transmitters run a few percent fast or slow, so
+// each change of level is used to put us back in step and to learn how long their steps are.
 fun bitsAfter(samples: FloatArray, start: Int, spacing: Double, pattern: String, count: Int): IntArray? {
   val known = pattern.indices.map { samples[start + (it * spacing).toInt()] }
   val middle = (known.max() + known.min()) / 2
   val isUpsideDown = likeness(samples, start, spacing, pattern) < 0
-  var place = start + pattern.length * spacing
-  var before = samples[(place - spacing).toInt()] > middle
+  var step = spacing
+  var place = start + pattern.length * step
+  var before = samples[(place - step).toInt()] > middle
   val bits = IntArray(count)
   for (n in 0 until count) {
-    if (place + spacing >= samples.size) return null
+    if (place + step >= samples.size) return null
     val now = samples[place.toInt()] > middle
     bits[n] = if (now != isUpsideDown) 1 else 0
     if (now != before) {
-      var change = (place - spacing).toInt()
+      var change = (place - step).toInt()
       while (samples[change] > middle == before) change = change + 1
-      place = place + 0.2 * (change - (place - spacing / 2))
+      val late = change - (place - step / 2)
+      place = place + 0.2 * late
+      step = step + 0.02 * late
     }
     before = now
-    place = place + spacing
+    place = place + step
   }
   return bits
 }

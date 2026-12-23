@@ -63,19 +63,4 @@ class ShortRangeTest {
     val stop = STOPS.first { it.hz == 868_950_000 }
     assertEquals(listOf("Private LoRa"), stop.detectors.flatMap { it.detect(capture) }.map { it.name })
   }
-
-  @Test
-  fun tellsRemotesFromSensors() {
-    val key = randomBits(24, 4).flatMap { if (it == 1) listOf(1, 1, 1, 0) else listOf(1, 0, 0, 0) }
-    val remote = Wave(FloatArray(96 * 100) { key[it / 100].toFloat() }, FloatArray(96 * 100), 250_000.0)
-    val air = Air(433_920_000, 2_000_000, 0.5)
-    air.add(remote, 433_920_000, -20.0, 0.1)
-    air.add(remote, 433_920_000, -20.0, 0.2)
-    air.add(fsk(randomBits(300, 8), 25, 35_000.0, 250_000.0), 434_400_000, -25.0, 0.3)
-    val found = Bursts("Remotes", listOf(433_070_000..434_790_000), emptyList()).detect(air.capture())
-    assertEquals(listOf("Remote or sensor", "Sensor"), found.map { it.name })
-    assertEquals(listOf("433.92 MHz", "434.4 MHz"), found.map { it.where })
-    assertEquals(listOf("400 µs", "100 µs"), found.map { it.facts["Shortest pulse"] })
-    assertEquals("2 in a row", found[0].facts["Bursts"])
-  }
 }

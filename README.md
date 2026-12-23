@@ -28,7 +28,7 @@ It is made for Europe and needs Android 17.
 | LoRa | 433, 868 | LoRaWAN, Meshtastic or private, spreading factor |
 | Smart meters | 868.95 | what it measures, maker, number |
 | Z-Wave | 868.4 | home and node number |
-| Remotes and sensors | 433, 868 | modulation, pulse length |
+| Remotes and sensors | 433, 868 | weather, tyre pressure, alarm sensors, and which remotes always send the same code |
 | 5G masts | 758 – 821, 925 – 960 | cell number, band |
 | 4G masts | 758 – 821, 925 – 960 | cell number, band |
 | 2G masts | 921 – 960 | channel, colour code |
@@ -64,7 +64,8 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
   analogue.
 * 5G reads right on signals made by [another 5G library](https://pypi.org/project/py3gpp/), not yet on a real mast.
 * 4G, Z-Wave and privacy tones are only tested on imitations made by our own tests.
-* Remotes and sensors are known by the shape of their signal only, and the app says so.
+* Of remotes and sensors, 34 kinds read the same as in [rtl_433](https://github.com/merbanan/rtl_433), on signals we made and not yet
+  on real ones. Any other kind is known by the shape of its signal only, and the app says so.
 
 ## Files
 
@@ -74,13 +75,15 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 |---|---|---|
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
 | `Scanner.kt` | where to listen, for what, and going round | 145 |
-| `Devices.kt` | what was heard lately | 56 |
-| `Maths.kt` | samples, filters, spectrum, checksums and error correction | 345 |
+| `Devices.kt` | what was heard lately | 57 |
+| `Maths.kt` | samples, filters, spectrum, checksums and error correction | 348 |
 | `Voice.kt` | walkie-talkies, airband and sound | 204 |
 | `Broadcast.kt` | FM radio | 83 |
 | `Traffic.kt` | aircraft and ships | 162 |
-| `ShortRange.kt` | smart meters, Z-Wave, LoRa, remotes and sensors | 281 |
-| `Masts.kt` | 5G, 4G, 2G and TETRA | 353 |
+| `ShortRange.kt` | smart meters, Z-Wave and LoRa | 193 |
+| `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 205 |
+| `Formats.kt` | what those bits mean, per kind of remote or sensor | 214 |
+| `Masts.kt` | 5G, 4G, 2G and TETRA | 354 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 290 |
 
 `android/app/src/main/kotlin/detector/app`, the app:
@@ -92,11 +95,12 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `RadioSource.kt` | the dongle, over USB | 177 |
 | `WifiSource.kt` | Wi-Fi | 113 |
 | `BluetoothSource.kt` | Bluetooth | 87 |
-| **Total** | | **2,885** |
+| **Total** | | **3,221** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 
 ## Licence
 
-`Dongle.kt` is based on the [maker's driver](https://github.com/rtlsdrblog/rtl-sdr-blog), which is GPL-2.0. If you give the app to
-someone, give them the source under the same licence.
+`Dongle.kt` is based on the [maker's driver](https://github.com/rtlsdrblog/rtl-sdr-blog) and `Formats.kt` on what the people behind
+[rtl_433](https://github.com/merbanan/rtl_433) worked out. Both are GPL-2.0, so if you give the app to someone, give them the source
+under the same licence.

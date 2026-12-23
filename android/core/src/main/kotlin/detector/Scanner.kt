@@ -41,7 +41,7 @@ private val lora = Lora("LoRa", listOf(433_175_000, 433_375_000, 433_575_000, 86
   .map { LoraChannel(it, 125_000) } + LoraChannel(869_525_000, 250_000))
 private val meters = Meters("Smart meters")
 private val smartHome = SmartHome("Z-Wave")
-private val remotes = Bursts("Remotes and sensors", listOf(433_070_000..434_790_000, 868_000_000..869_800_000),
+private val remotes = Remotes("Remotes and sensors", listOf(433_070_000..434_790_000, 868_000_000..869_800_000),
   leaveOut = listOf(868_380_000..868_440_000, 868_850_000..869_050_000))
 private val masts4G = Cells("4G masts", Lte)
 private val masts5G = Cells("5G masts", Nr)
