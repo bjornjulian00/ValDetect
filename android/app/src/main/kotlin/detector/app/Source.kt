@@ -29,6 +29,8 @@ abstract class Source(protected val context: Context, val name: String, val icon
     protected set
   var unfolded by mutableStateOf(emptySet<String>())
     protected set
+  var known by mutableStateOf<Set<String>?>(null)  // What to leave out, while only new devices are shown
+    private set
   @Volatile protected var activity: Activity? = null  // Only while this is the tab on the screen
     private set
   protected val isOnScreen get() = activity != null
@@ -58,6 +60,10 @@ abstract class Source(protected val context: Context, val name: String, val icon
 
   open fun toggle(group: String) {
     unfolded = if (group in unfolded) unfolded - group else unfolded + group
+  }
+
+  fun toggleNew() {
+    known = if (known == null) devices.all().map { it.id }.toSet() else null
   }
 
   open fun play(station: Station) {}

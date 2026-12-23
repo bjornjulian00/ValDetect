@@ -95,7 +95,10 @@ private fun DeviceList(source: Source, edges: PaddingValues) {
     }
   }
 
-  val found = remember(now) { source.devices.all().sortedBy { it.firstHeard }.sortedByDescending { it.best }.groupBy { it.group } }
+  val found = remember(now, source.known) {
+    val shown = source.devices.all().filter { it.id !in source.known.orEmpty() }
+    shown.sortedBy { it.firstHeard }.sortedByDescending { it.best }.groupBy { it.group }
+  }
   val rows = ArrayList<Pair<String, @Composable (ListItemShapes) -> Unit>>()  // Each has a key, and is drawn in the shape that fits its place
   for (group in source.order(found.keys)) {
     val devices = found[group].orEmpty()
@@ -116,6 +119,9 @@ private fun DeviceList(source: Source, edges: PaddingValues) {
 
   LazyColumn(Modifier.fillMaxSize().padding(edges), contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+    if (source.unit != "" && (rows.isNotEmpty() || source.known != null)) {
+      item("only new") { FilterChip(source.known != null, source::toggleNew, { Text("Only new") }) }
+    }
     itemsIndexed(rows, { _, (key) -> key }) { n, (_, row) ->
       Box(Modifier.animateItem()) { row(ListItemDefaults.segmentedShapes(n, rows.size)) }
     }

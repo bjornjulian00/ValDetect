@@ -80,6 +80,10 @@ class ScreenTest {
     for (n in 0 until 5) bluetooth.hear(COMPUTERS, "Apple device", "4F:0B:C2:1D:88:4$n", -60 - n)
     bluetooth.hear(BEACONS, "iBeacon", "E1:0A:44:9B:20:C6", -83)
     draw("bluetooth", 2)
+    bluetooth.toggleNew()
+    assertEquals(9, bluetooth.known?.size)
+    bluetooth.hear(TRACKERS, "Tile", "D3:51:0C:7E:A2:94", -58)
+    draw("new", 2)
   }
 
   @Test
