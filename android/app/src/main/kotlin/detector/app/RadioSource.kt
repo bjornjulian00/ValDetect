@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -16,6 +17,7 @@ import detector.STOPS
 import detector.SOUND_RATE
 import detector.Scanner
 import detector.Station
+import detector.clock
 import detector.megahertz
 import kotlin.concurrent.thread
 
@@ -23,6 +25,8 @@ const val REALTEK = 0x0bda
 const val RTL2832U = 0x2838
 const val RETRY_MILLIS = 1000L
 const val SPEAKER_BYTES = 48_000  // Half a second, so a late piece is not heard
+
+private val ONE_AT_A_TIME = Any()  // Android can open a second screen while the first is still letting go of the dongle
 
 class RadioSource(private val context: Context) : Source {
   override val name = "Radio"
@@ -36,9 +40,10 @@ class RadioSource(private val context: Context) : Source {
   @Volatile private var need = ""
   @Volatile private var scanner: Scanner? = null
   @Volatile private var worker: Thread? = null
-  private var asked = false
+  @Volatile private var asked = false
 
   override fun start() {
+    asked = false
     val previous = worker
     worker = thread {
       previous?.join()
@@ -58,15 +63,16 @@ class RadioSource(private val context: Context) : Source {
     if (device == null) {
       asked = false
       need = "Plug in the RTL-SDR dongle"
+      devices.forgetBefore(clock())
       return
     }
     if (!usb.hasPermission(device)) {
-      need = "Allow the app to use the dongle"
+      need = "Allow the app to use the dongle, or plug it in again"
       askFor(device)
       return
     }
     try {
-      scan(device)
+      synchronized(ONE_AT_A_TIME) { scan(device) }
     } catch (lost: DongleLost) {
       need = "Lost the dongle, trying again"
     }
@@ -81,8 +87,8 @@ class RadioSource(private val context: Context) : Source {
   }
 
   private fun scan(device: UsbDevice) {
+    val link = AndroidUsb(device, open(device))
     val speaker = speaker()
-    val link = AndroidUsb(device, usb.openDevice(device) ?: throw DongleLost())
     try {
       val dongle = Dongle(link)
       if (!dongle.start()) {
@@ -100,6 +106,14 @@ class RadioSource(private val context: Context) : Source {
     } finally {
       link.close()
       speaker.release()
+    }
+  }
+
+  private fun open(device: UsbDevice): UsbDeviceConnection {
+    try {
+      return usb.openDevice(device) ?: throw DongleLost()
+    } catch (unplugged: IllegalArgumentException) {
+      throw DongleLost()
     }
   }
 

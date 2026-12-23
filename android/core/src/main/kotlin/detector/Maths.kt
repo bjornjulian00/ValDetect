@@ -58,6 +58,8 @@ class Fourier(val size: Int) {
   }
 }
 
+const val ROUNDING = 1e-5  // The noise from fitting each sample in eight bits, all there is with nothing plugged in
+
 class Spectrum(val power: FloatArray, val binHz: Double) {
   val floor = power.sorted()[power.size / 4].toDouble()  // A quarter of the way up is empty air, even on a busy band
 
@@ -74,7 +76,8 @@ class Spectrum(val power: FloatArray, val binHz: Double) {
   }
 
   fun aboveFloor(offset: Double, width: Double): Int {
-    return decibels(powerAt(offset, width) / (floor * (width / binHz + 1)))
+    val quietest = maxOf(floor, ROUNDING / power.size)
+    return decibels(powerAt(offset, width) / (quietest * (width / binHz + 1)))
   }
 }
 

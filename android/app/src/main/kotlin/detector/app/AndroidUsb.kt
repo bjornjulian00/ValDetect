@@ -21,7 +21,10 @@ class AndroidUsb(device: UsbDevice, private val connection: UsbDeviceConnection)
   private var current: UsbRequest? = null
 
   init {
-    if (!connection.claimInterface(samples, true)) throw DongleLost()
+    if (!connection.claimInterface(samples, true)) {
+      connection.close()
+      throw DongleLost()
+    }
     for (request in requests) {
       request.initialize(connection, samples.getEndpoint(0))
       request.clientData = ByteBuffer.allocateDirect(BLOCK_BYTES)

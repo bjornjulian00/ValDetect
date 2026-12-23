@@ -16,7 +16,7 @@ It is made for Europe.
 | Group | MHz | What you see |
 |---|---|---|
 | Aircraft | 1090 | flight, address, altitude, speed, heading |
-| Airband | 118 – 137 | busy channels, and whether someone is talking |
+| Airband | 118 – 137 | channels in use |
 | Ships | 162 | name, number, kind, speed, course, destination |
 | Marine radio | 156 – 162 | busy channels |
 | TETRA | 390 – 395, 420 – 430 | country, network, colour code |
@@ -52,8 +52,11 @@ which are broadcasts and not devices.
 There is no test on a phone or with a real dongle yet.
 
 * The dongle driver sends the same commands as the maker's own.
-* Smart meters read right in 42 of 45 real recordings. Real aircraft and ship messages decode as in other software.
-* Every other signal is only tested on imitations made by our own tests.
+* Real recordings of TETRA, DMR, FM radio with names, 2G, LoRa, ships, aircraft and smart meters all read right.
+* Data and bare carriers from real recordings are not mistaken for speech. One digital kind, narrow NXDN, still passes as
+  analogue.
+* 4G, Z-Wave and privacy tones are only tested on imitations made by our own tests.
+* Remotes and sensors are known by the shape of their signal only, and the app says so.
 
 ## Files
 
@@ -67,21 +70,21 @@ There is no test on a phone or with a real dongle yet.
 | `Scanner.kt` | goes round the plan | 57 |
 | `Devices.kt` | what was heard lately | 67 |
 | `Signal.kt` | samples and levels | 34 |
-| `Maths.kt` | filters, spectrum and checksums | 287 |
+| `Maths.kt` | filters, spectrum and checksums | 290 |
 | `Viterbi.kt` | error correction | 40 |
-| `Channels.kt` | channel lists, and which are busy | 28 |
+| `Channels.kt` | channel lists, and which are busy | 55 |
 | `Player.kt` | sound | 66 |
-| `TwoWay.kt` | PMR446, marine and business radio | 108 |
+| `TwoWay.kt` | PMR446, marine and business radio | 139 |
 | `Replay.kt` | run the detectors on a recording | 19 |
-| `Broadcast.kt` | FM radio | 121 |
-| `Bursts.kt` | remotes and sensors | 100 |
+| `Broadcast.kt` | FM radio | 123 |
+| `Bursts.kt` | remotes and sensors | 117 |
 | `Meters.kt` | smart meters | 78 |
 | `SmartHome.kt` | Z-Wave | 65 |
-| `Lora.kt` | LoRa | 114 |
+| `Lora.kt` | LoRa | 121 |
 | `Masts4G.kt` | 4G masts | 197 |
 | `Masts2G.kt` | 2G masts | 118 |
 | `Tetra.kt` | TETRA | 141 |
-| `Airband.kt` | airband | 43 |
+| `Airband.kt` | airband | 35 |
 | `Aircraft.kt` | aircraft | 90 |
 | `Ships.kt` | ships | 112 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 360 |
@@ -91,10 +94,10 @@ There is no test on a phone or with a real dongle yet.
 | File | Purpose | Lines of code |
 |---|---|---|
 | `MainActivity.kt` | start, stop and permissions | 31 |
-| `Screen.kt` | everything you see | 200 |
+| `Screen.kt` | everything you see | 203 |
 | `Source.kt` | what a tab needs | 22 |
-| `RadioSource.kt` | the dongle | 112 |
-| `AndroidUsb.kt` | USB | 96 |
+| `RadioSource.kt` | the dongle | 126 |
+| `AndroidUsb.kt` | USB | 99 |
 | `WifiSource.kt` | Wi-Fi | 124 |
 | `BluetoothSource.kt` | Bluetooth | 111 |
 | `Beacon.kt` | what an access point says about itself | 52 |

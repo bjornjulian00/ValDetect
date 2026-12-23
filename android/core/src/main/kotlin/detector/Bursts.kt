@@ -13,7 +13,9 @@ const val BURST_LOUD = 15.0        // Times louder than the quiet
 const val BURST_GAP = 40           // Blocks of quiet that end a burst
 const val GHOST = 10.0             // Times weaker than the signal it comes from
 const val BURST_SHORTEST = 6       // Blocks
-val PULSE_MICROS = 100..3_000      // Remotes and sensors all send in this range, while LoRa, speech and bare carriers do not
+val PULSE_MICROS = 100..3_000      // Shorter is noise or speech, longer is a bare carrier
+const val CLIMB_SAMPLES = 50       // A fifth of a millisecond
+const val CLIMB_HZ = 1_500
 
 class Bursts(override val group: String, private val bands: List<IntRange>, private val leaveOut: List<IntRange>) : Detector {
   private class Burst(val hz: Int, val start: Int, val end: Int, val power: Double)
@@ -77,7 +79,7 @@ class Bursts(override val group: String, private val bands: List<IntRange>, priv
     val low = loud[loud.size / 10]
     val high = loud[loud.size * 9 / 10]
     val hz = middle + ((low + high) / 2).toInt()
-    if (leaveOut.any { hz in it }) return null
+    if (leaveOut.any { hz in it } || isLora(sound)) return null
 
     val switches = strength.count { it < half } > strength.size / 10
     val pulse = if (switches) shortestRun(strength, half) else shortestRun(sound, (low + high) / 2)
@@ -91,6 +93,12 @@ class Bursts(override val group: String, private val bands: List<IntRange>, priv
     sighting.facts["Known by"] = "The shape of its signal only"
     sighting.facts["Lasts"] = "${Math.round(wave.size * 1000 / wave.rate)} ms"
     return sighting
+  }
+
+  // LoRa climbs steadily through its channel, where the rest hops between two places or stays in one.
+  private fun isLora(sound: FloatArray): Boolean {
+    val rises = (0 until sound.size - CLIMB_SAMPLES).count { sound[it + CLIMB_SAMPLES] - sound[it] > CLIMB_HZ }
+    return rises > 0.55 * sound.size
   }
 
   // Of all the stretches above or below a level, the length that a tenth of them are shorter than.

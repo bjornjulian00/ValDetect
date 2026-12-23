@@ -28,11 +28,12 @@ class Broadcast(override val group: String, private val channels: List<Channel>)
 
   override fun detect(capture: Capture): List<Sighting> {
     val spectrum = spectrumOf(capture.wave, 1024)
-    return activeChannels(spectrum, capture, channels, FM_WIDTH / 2).map { sightingOn(it, capture) }
+    return activeChannels(spectrum, capture, channels, FM_WIDTH / 2).mapNotNull { sightingOn(it, capture) }
   }
 
-  private fun sightingOn(channel: Channel, capture: Capture): Sighting {
+  private fun sightingOn(channel: Channel, capture: Capture): Sighting? {
     val wave = channel(capture.wave, capture.offsetOf(channel.hz), FM_WIDTH, FM_SHRINK)
+    if (carrierShare(wave, FM_WIDTH) > BARE_CARRIER) return null
     val sound = frequencyOf(wave)
     val facts = readRds(rdsBits(sound), channel.hz)
     val name = facts.remove("Name") ?: channel.name

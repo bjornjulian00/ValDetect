@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -121,8 +122,9 @@ fun Group(name: String, devices: List<Device>, locked: Boolean, opened: String, 
       Words(devices.size.toString(), 20.sp, color)
     }
     for (device in devices.sortedByDescending { it.best }) {
+      val isOpen = opened == name + device.key
       Box(Modifier.fillMaxWidth().height(2.dp).background(LINE))
-      DeviceRow(device, opened == name + device.key, playing, now, onPlay) { onOpen(name + device.key) }
+      DeviceRow(device, isOpen, playing, if (isOpen) now else 0, onPlay) { onOpen(name + device.key) }
     }
   }
 }
@@ -178,15 +180,16 @@ fun PlayButton(isPlaying: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun Fact(label: String, value: String) {
-  Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-    Words(label, 15.sp, DIM, Modifier.weight(1f))
-    Words(value, 15.sp)
+  Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(16.dp)) {
+    Words(label, 15.sp, DIM)
+    Words(value, 15.sp, modifier = Modifier.weight(1f), align = TextAlign.End)
   }
 }
 
 @Composable
-fun Words(text: String, size: TextUnit, color: Color = TEXT, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.SemiBold) {
-  Text(text, modifier, color, fontSize = size, fontWeight = weight, maxLines = 2, overflow = TextOverflow.Ellipsis)
+fun Words(text: String, size: TextUnit, color: Color = TEXT, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.SemiBold,
+  align: TextAlign = TextAlign.Start) {
+  Text(text, modifier, color, fontSize = size, fontWeight = weight, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 fun shareOf(level: Int): Float {
