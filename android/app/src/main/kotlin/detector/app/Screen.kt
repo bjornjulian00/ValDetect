@@ -59,9 +59,11 @@ fun Screen(sources: List<Source>) {
   var devices by remember { mutableStateOf(emptyList<Device>()) }
   var status by remember { mutableStateOf("") }
   var locked by remember(tab) { mutableStateOf(sources[tab].lockedTo) }
-  var playing by remember { mutableStateOf<Station?>(null) }
+  var playing by remember(tab) { mutableStateOf(sources[tab].playing) }
   var now by remember { mutableLongStateOf(clock()) }
   val source = sources[tab]
+  val found = devices.groupBy { it.group }
+  val (busy, quiet) = source.groups.partition { it in found || it == locked }
 
   LaunchedEffect(tab) {
     while (true) {
@@ -77,15 +79,15 @@ fun Screen(sources: List<Source>) {
     Words(status, 15.sp, DIM, Modifier.padding(6.dp, 0.dp, 6.dp, 12.dp))
     Tabs(sources.map { it.name }, tab) { tab = it }
     LazyColumn(Modifier.fillMaxSize().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      items(source.groups, { it }) { group ->
-        Group(group, devices.filter { it.group == group }, group == locked, opened, playing, now,
+      items(busy + quiet, { it }) { group ->
+        Group(group, found[group].orEmpty(), group == locked, opened, playing, now,
           onLock = {
             locked = if (locked == group) "" else group
             source.lockedTo = locked
           },
           onPlay = { station ->
             playing = if (playing == station) null else station
-            source.listenTo(playing)
+            source.playing = playing
           },
           onOpen = { key -> opened = if (opened == key) "" else key })
       }
@@ -108,11 +110,13 @@ fun Tabs(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 @Composable
 fun Group(name: String, devices: List<Device>, locked: Boolean, opened: String, playing: Station?, now: Long,
   onLock: () -> Unit, onPlay: (Station) -> Unit, onOpen: (String) -> Unit) {
+  val color = if (devices.isEmpty()) DIM else TEXT
+  val height = if (devices.isEmpty()) 8.dp else 14.dp
   Column(Modifier.fillMaxWidth().clip(CORNERS).background(CARD).border(2.dp, if (locked) ACCENT else LINE, CORNERS)) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onLock).padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
-      Words(name, 20.sp, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().clickable(onClick = onLock).padding(16.dp, height), verticalAlignment = Alignment.CenterVertically) {
+      Words(name, 20.sp, color, Modifier.weight(1f))
       if (locked) Words("LOCKED", 13.sp, ACCENT, Modifier.padding(end = 12.dp))
-      Words(devices.size.toString(), 20.sp, if (devices.isEmpty()) DIM else TEXT)
+      Words(devices.size.toString(), 20.sp, color)
     }
     for (device in devices.sortedByDescending { it.best }) {
       Box(Modifier.fillMaxWidth().height(2.dp).background(LINE))

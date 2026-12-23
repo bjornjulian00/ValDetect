@@ -12,7 +12,10 @@ interface Source {
   val status: String        // One line on what it is doing, or what it needs from you
   var lockedTo: String      // The group to concentrate on, or empty for all of them
 
-  fun listenTo(station: Station?) {}  // Null to go back to looking around
+  // What to play out loud instead of looking around. Most radios have nothing to play.
+  var playing: Station?
+    get() = null
+    set(_) {}
 
   fun start()
   fun stop()

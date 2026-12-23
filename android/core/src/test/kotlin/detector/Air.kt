@@ -70,3 +70,13 @@ fun randomBits(count: Int, seed: Long): IntArray {
   val random = Random(seed)
   return IntArray(count) { random.nextInt(2) }
 }
+
+fun convolve(bits: IntArray, codes: IntArray): IntArray {
+  val out = IntArray(bits.size * codes.size)
+  var history = 0
+  for (n in bits.indices) {
+    history = (history shl 1) or bits[n]
+    for (k in codes.indices) out[n * codes.size + k] = Integer.bitCount(history and codes[k]) and 1
+  }
+  return out
+}

@@ -13,9 +13,9 @@ import detector.Dongle
 import detector.DongleLost
 import detector.GROUPS
 import detector.STOPS
+import detector.SOUND_RATE
 import detector.Scanner
 import detector.Station
-import detector.SOUND_RATE
 import detector.megahertz
 import kotlin.concurrent.thread
 
@@ -28,10 +28,10 @@ class RadioSource(private val context: Context) : Source {
   override val name = "Radio"
   override val groups = GROUPS
   override val devices = Devices()
-  override var lockedTo = ""
+  @Volatile override var lockedTo = ""
+  @Volatile override var playing: Station? = null
   override val status get() = scanner?.let { "Listening at " + megahertz(it.tunedTo) } ?: need
 
-  @Volatile private var station: Station? = null
   private val usb = context.getSystemService(UsbManager::class.java)
   @Volatile private var need = ""
   @Volatile private var scanner: Scanner? = null
@@ -51,10 +51,6 @@ class RadioSource(private val context: Context) : Source {
 
   override fun stop() {
     worker = null
-  }
-
-  override fun listenTo(station: Station?) {
-    this.station = station
   }
 
   private fun listen() {
@@ -97,7 +93,7 @@ class RadioSource(private val context: Context) : Source {
       scanner = scanning
       while (worker == Thread.currentThread()) {
         scanning.lockedTo = lockedTo
-        scanning.station = station
+        scanning.station = playing
         scanning.step()
       }
       dongle.stop()
