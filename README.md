@@ -1,86 +1,103 @@
 # Device Detector
 
-Lists the wifi networks and devices around you, in the terminal. It only
-listens; the radio never transmits.
+An Android app that lists the radio devices around you, with an RTL-SDR Blog V4 or V4C dongle and the phone's own radios.
+It is made for Europe.
+
+## Design
+
+* It only listens. The dongle cannot transmit.
+* Encrypted traffic is never decrypted. You see that it is there, how loud it is, and what it says about itself in the open.
+* Nothing is written to disk. A device is forgotten once it has been quiet for a while.
+* Tap a group to concentrate on it, and tap a device for its details.
+* FM radio and analogue voice channels can be played out loud. What you may listen to differs per country, so check first.
+
+## What the dongle finds
+
+| Group | MHz | What you see |
+|---|---|---|
+| Aircraft | 1090 | flight, address, altitude, speed, heading |
+| Airband | 118 – 137 | busy channels, and whether someone is talking |
+| Ships | 162 | name, number, kind, speed, course, destination |
+| Marine radio | 156 – 162 | busy channels |
+| TETRA | 390 – 395, 420 – 430 | country, network, colour code |
+| PMR446 | 446 | channel, privacy tone, or DMR colour code |
+| Business radio | 450 – 470 | the same, for shops, taxis and building sites |
+| LoRa | 433, 868 | LoRaWAN, Meshtastic or private, spreading factor |
+| Smart meters | 868.95 | what it measures, maker, number |
+| Z-Wave | 868.4 | home and device number |
+| Remotes and sensors | 433, 868 | how it sends, pulse length |
+| 4G masts | 758 – 821, 925 – 960 | cell number, band |
+| 2G masts | 921 – 960 | channel, colour code |
+| FM radio | 87.5 – 108 | station name, programme type, stereo |
+
+Left out: Wi-Fi, Bluetooth, DECT and 5G above 1766 MHz, which the dongle cannot reach; and digital radio and television,
+which are broadcasts and not devices.
+
+## What the phone finds
+
+* Wi-Fi: networks and their access points, with maker, channel and security. Android does not show which devices are connected.
 
 ## Install
 
-    python3 -m venv venv
-    ./venv/bin/pip install scapy
+1. Open the newest [build of main](https://github.com/bjornjulian00/devicedetector/actions/workflows/android.yml?query=branch%3Amain),
+   download `DeviceDetector` and unzip it.
+2. Open `app-debug.apk` on the phone. Remove the previous build first, because each one is signed with its own key.
+3. Plug the dongle in and allow the app to use it.
 
-## Run
+## Tested
 
-    sudo ./venv/bin/python detector.py ADAPTERNAME
+There is no test on a phone or with a real dongle yet.
 
-- Use the venv's python: sudo does not see the venv.
-- You have no wifi while it runs. It takes the card over and listens through a
-  monitor interface called `mon0`.
-- `q` or Control-C quits and gives the card back.
-- If it is killed outright, give the card back yourself:
+* The dongle driver sends the same commands as the maker's own.
+* Smart meters read right in 42 of 45 real recordings. Real aircraft and ship messages decode as in other software.
+* Every other signal is only tested on imitations made by our own tests.
 
-      sudo iw dev mon0 del
-      sudo systemctl start wpa_supplicant
-      sudo nmcli device connect ADAPTERNAME
+## Files
 
-## Keys
+`android/core/src/main/kotlin/detector`, plain Kotlin without Android:
 
-- **Up / down** move the cursor. The pane on the right shows what it is on.
-- **Enter** opens or closes a network, and locks the radio to that network's
-  channels.
-- **r** closes the pane, releases the lock and lets the list re-rank.
+| File | Purpose | Lines of code |
+|---|---|---|
+| `Tuner.kt` | R828D tuner chip | 302 |
+| `Dongle.kt` | RTL2832U chip, and reading samples | 183 |
+| `Plan.kt` | where to listen, and for what | 62 |
+| `Scanner.kt` | goes round the plan | 57 |
+| `Devices.kt` | what was heard lately | 67 |
+| `Signal.kt` | samples and levels | 34 |
+| `Maths.kt` | filters, spectrum and checksums | 287 |
+| `Viterbi.kt` | error correction | 40 |
+| `Channels.kt` | channel lists, and which are busy | 28 |
+| `Player.kt` | sound | 66 |
+| `TwoWay.kt` | PMR446, marine and business radio | 108 |
+| `Replay.kt` | run the detectors on a recording | 19 |
+| `Broadcast.kt` | FM radio | 121 |
+| `Bursts.kt` | remotes and sensors | 100 |
+| `Meters.kt` | smart meters | 78 |
+| `SmartHome.kt` | Z-Wave | 65 |
+| `Lora.kt` | LoRa | 114 |
+| `Masts4G.kt` | 4G masts | 197 |
+| `Masts2G.kt` | 2G masts | 118 |
+| `Tetra.kt` | TETRA | 141 |
+| `Airband.kt` | airband | 43 |
+| `Aircraft.kt` | aircraft | 90 |
+| `Ships.kt` | ships | 112 |
 
-## The list
+`android/app/src/main/kotlin/detector/app`, the app:
 
-```
-=== Device Detector ===   channel 6 locked     11 devices   48,213 frames
-[WiFi]   row 1   up and down pick, enter opens and locks, r resets
+| File | Purpose | Lines of code |
+|---|---|---|
+| `MainActivity.kt` | start, stop and permissions | 31 |
+| `Screen.kt` | everything you see | 200 |
+| `Source.kt` | what a tab needs | 22 |
+| `RadioSource.kt` | the dongle | 112 |
+| `AndroidUsb.kt` | USB | 96 |
+| `WifiSource.kt` | Wi-Fi | 124 |
+| `Beacon.kt` | what an access point says about itself | 52 |
+| `Makers.kt` | who made an address | 16 |
 
-SIGNAL TYPE   NETWORK / VENDOR              MAC               CH  SEC    CLIENTS
- -52   NET    [-] MyNetwork                                       MIXED  3
- -52   AP       Apple, Inc.                 a4:5e:60:11:22:33 44  WPA2/3 1
- -60   CLIENT     Apple, Inc.               3c:22:fb:aa:bb:cc 44
- -66   AP       Apple, Inc.                 a4:5e:60:11:22:34 6   WPA2   2
- -71   CLIENT     (randomized)              7a:11:22:33:44:55 6
- -79   CLIENT     Apple, Inc.               d0:81:7a:00:00:04 6
- -70   NET    [+] SecretNet                                       WPA2   1
- -74   NET    [+] Corp                                            WPA2-E 0
- -81   NET    [+] Guest Network                                   OPEN   0
-              [+] (access point not heard)                               1
-              [+] (not connected)                                        1
-```
+To run the detectors on a recording: `./gradlew :core:run --args="file.cu8 868900000 1600000"` in `android`.
 
-- Networks are grouped by name and ranked by their loudest access point.
-- An open network lists every access point broadcasting it, each with its
-  clients underneath.
-- `SEC` is OPEN, WEP, WPA, WPA2, WPA2-E (login instead of a password), WPA3,
-  WPA2/3 (takes either) or OWE (open but encrypted). MIXED means the network's
-  access points disagree.
-- `(access point not heard)` holds clients of an access point that is out of
-  range, or on a band your card cannot tune.
-- `(not connected)` holds clients on no network, usually phones calling out for
-  ones they remember.
-- `(randomized)` is a device hiding its real address. It is still a real device.
-- Signal is in dBm, so closer to zero is closer to you. `?` means the driver did
-  not say.
-- Once you move the cursor the order holds still. Anything new goes to the end
-  of its group.
+## Licence
 
-## The pane
-
-- Signal now, and the best and worst it has been. Walk towards something and
-  watch Best.
-- Channels, frames, and when it was first and last heard.
-- **Asked for** lists networks a phone has called out for by name, which often
-  says where it has been.
-
-## How it works
-
-- Each channel gets a quarter second. A device is forgotten after three laps
-  unheard, but not while locked. `DWELL_SECONDS` and `FORGET_SWEEPS` at the top
-  of the file change this.
-- An access point's channel comes from its own beacon. 2.4 GHz channels overlap,
-  so a strong one is also heard from its neighbours.
-- A client counts as connected once it sends data to an access point or asks to
-  join one, until a disconnect or three quiet laps.
-- A hidden network shows as `(hidden)` until a client asks to join it by name.
-- Frames that fail their checksum are dropped. Nothing is written to disk.
+`Tuner.kt` and `Dongle.kt` are based on the [maker's driver](https://github.com/rtlsdrblog/rtl-sdr-blog), which is GPL-2.0. If you
+give the app to someone, give them the source under the same licence.

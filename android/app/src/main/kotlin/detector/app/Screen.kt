@@ -57,17 +57,19 @@ fun Screen(sources: List<Source>) {
   var tab by remember { mutableIntStateOf(0) }
   var opened by remember { mutableStateOf("") }
   var devices by remember { mutableStateOf(emptyList<Device>()) }
+  var groups by remember { mutableStateOf(emptyList<String>()) }
   var status by remember { mutableStateOf("") }
   var locked by remember(tab) { mutableStateOf(sources[tab].lockedTo) }
   var playing by remember(tab) { mutableStateOf(sources[tab].playing) }
   var now by remember { mutableLongStateOf(clock()) }
   val source = sources[tab]
   val found = devices.groupBy { it.group }
-  val (busy, quiet) = source.groups.partition { it in found || it == locked }
+  val (busy, quiet) = groups.partition { it in found || it == locked }
 
   LaunchedEffect(tab) {
     while (true) {
       devices = source.devices.all()
+      groups = source.groups
       status = source.status
       now = clock()
       delay(REFRESH_MILLIS)
