@@ -1,0 +1,98 @@
+package detector.app
+
+import android.Manifest.permission.*
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanSettings
+import android.location.LocationManager
+import android.net.wifi.WifiManager
+import android.provider.Settings
+import detector.readable
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import kotlin.random.Random
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [37])
+class SourceTest {
+  private val app = RuntimeEnvironment.getApplication() as App
+  private val phone = shadowOf(app)
+  private val location = shadowOf(app.getSystemService(LocationManager::class.java))
+  private val adapter = app.getSystemService(BluetoothManager::class.java).adapter
+
+  // The radios work on their own thread, so give them a moment.
+  private fun <T> expect(wanted: T, find: () -> T) {
+    for (n in 0 until 100) if (find() != wanted) Thread.sleep(100)
+    assertEquals(wanted, find())
+  }
+
+  private fun fix(source: Source, status: String, button: String): String? {
+    expect(status) { source.status }
+    assertEquals(button, source.action?.label)
+    source.action?.run()
+    return phone.nextStartedActivity.action
+  }
+
+  @Test
+  fun sendsYouToWhatIsOff() {
+    val wifi = app.sources[1]
+    location.setLocationEnabled(false)
+    wifi.start()
+    assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, fix(wifi, "Wi-Fi needs your permission", "Allow"))
+    shadowOf(app.getSystemService(WifiManager::class.java)).setWifiState(WifiManager.WIFI_STATE_DISABLED)
+    phone.grantPermissions(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
+    assertEquals(Settings.Panel.ACTION_WIFI, fix(wifi, "Wi-Fi is off", "Turn on"))
+    shadowOf(app.getSystemService(WifiManager::class.java)).setWifiState(WifiManager.WIFI_STATE_ENABLED)
+    assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, fix(wifi, "Android needs location on for this", "Turn on"))
+    location.setLocationEnabled(true)
+    expect("0 access points, a scan every 5 s") { wifi.status }
+    assertNull(wifi.action)
+    wifi.stop()
+  }
+
+  @Test
+  fun keepsBluetoothSilentUntilToldOtherwise() {
+    val bluetooth = app.sources[2]
+    val scanner = shadowOf(adapter.bluetoothLeScanner)
+    fun scans() = scanner.activeScans.map { it.scanSettings()?.scanType }
+    phone.grantPermissions(BLUETOOTH_SCAN, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
+    location.setLocationEnabled(true)
+    shadowOf(adapter).setEnabled(false)
+    bluetooth.start()
+    assertEquals(Settings.ACTION_BLUETOOTH_SETTINGS, fix(bluetooth, "Bluetooth is off", "Turn on"))
+    shadowOf(adapter).setEnabled(true)
+    expect(listOf(ScanSettings.SCAN_TYPE_PASSIVE)) { scans() }
+    expect("Go active") { bluetooth.action?.label }
+    bluetooth.action?.run()
+    expect(listOf(ScanSettings.SCAN_TYPE_ACTIVE)) { scans() }
+    bluetooth.stop()
+    expect(emptyList()) { scans() }
+  }
+
+  private fun field(type: Int, value: String) = byteArrayOf(0x10, type.toByte(), 0, value.length.toByte()) + value.toByteArray()
+
+  private val wps = byteArrayOf(0, 0x50, 0xf2.toByte(), 4)
+
+  @Test
+  fun readsBeacons() {
+    assertEquals(mapOf("Clients" to "300", "Channel load" to "50%"), beaconFacts(LOAD, byteArrayOf(0x2c, 0x01, 0x80.toByte(), 0, 0)))
+    assertEquals(mapOf("Country" to "NL"), beaconFacts(COUNTRY, "NL ".toByteArray()))
+    assertEquals("lobby-ap", readable(beaconFacts(CISCO, ByteArray(10) + "lobby-ap".toByteArray() + ByteArray(12))["AP name"]))
+    val both = wps + field(0x44, "\u0002") + field(0x21, "AVM") + field(0x23, "FRITZ!Box")
+    assertEquals(mapOf("WPS" to "On", "Maker" to "AVM", "Model" to "FRITZ!Box"), beaconFacts(VENDOR, both))
+    assertEquals(emptyMap(), beaconFacts(VENDOR, byteArrayOf(0, 0x50, 0xf2.toByte(), 2, 1)))
+  }
+
+  @Test
+  fun survivesDamagedBeacons() {
+    assertEquals(mapOf("WPS" to "On"), beaconFacts(VENDOR, wps + field(0x21, "AVM").dropLast(1)))
+    val random = Random(1)
+    val starts = listOf(ByteArray(0), wps, wps + byteArrayOf(0x10, 0x21))
+    repeat(200_000) { beaconFacts(listOf(COUNTRY, LOAD, CISCO, VENDOR)[it % 4], starts.random(random) + random.nextBytes(random.nextInt(40))) }
+  }
+}

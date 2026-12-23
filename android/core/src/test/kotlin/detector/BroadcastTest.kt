@@ -1,12 +1,10 @@
 package detector
 
-import kotlin.math.PI
-import kotlin.math.sin
-import kotlin.test.Test
-import kotlin.test.assertEquals
+import kotlin.math.*
+import kotlin.test.*
 
 class BroadcastTest {
-  private val detector = Broadcast("FM radio", channelsFrom(87_500_000, 108_000_000, 100_000) { megahertz(it) })
+  private val detector = Broadcast("FM radio", channelsFrom(87_500_000, 108_000_000, 100_000))
 
   private fun block(value: Int, offset: Int): IntArray {
     val bits = bitsOf(value.toLong(), 16)
@@ -42,6 +40,6 @@ class BroadcastTest {
     val found = detector.detect(air.capture()).single()
     assertEquals("RADIO 1", found.name)
     assertEquals("99.5 MHz", found.where)
-    assertEquals(mapOf("Sound" to "Stereo", "Programme ID" to "1234", "Programme" to "Pop", "Traffic news" to "Yes"), found.facts.toMap())
+    assertEquals(mapOf("Sound" to "Stereo", "Programme ID" to "1234", "Programme" to "Pop", "Traffic news" to "Yes"), found.facts)
   }
 }

@@ -1,8 +1,6 @@
 package detector
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 // driver.txt holds what every register on the dongle ended up as when the maker's own driver was given the
 // same requests. Ours has to leave it in exactly the same state.
@@ -36,29 +34,17 @@ class PretendDongle(private val fineTune: Int) : UsbLink {
   override fun startStream() {}
   override fun stopStream() {}
 
-  override fun readStream(bytes: Int): ByteArray {
-    return ByteArray(bytes)
+  override fun readStream(bytes: Int) = ByteArray(bytes)
+
+  private fun backwards(value: Int) = Integer.reverse(value) ushr 24
+
+  private fun written(values: IntArray, places: IntRange, format: String): String {
+    return places.filter { values[it] != 0 }.joinToString("") { format.format(it, values[it]) }
   }
 
-  private fun backwards(value: Int): Int {
-    return Integer.reverse(value) ushr 24
-  }
-
-  private fun written(values: IntArray, from: Int, count: Int, format: String): String {
-    var text = ""
-    for (n in from until from + count) {
-      if (values[n] != 0) text = text + format.format(n, values[n])
-    }
-    return text
-  }
-
-  fun state(): String {
-    var text = " tuner"
-    for (n in 5 until 32) text = text + " %02x".format(tuner[n])
-    text = text + " page0" + written(pages[0], 0, 256, " %02x=%02x")
-    text = text + " page1" + written(pages[1], 0, 256, " %02x=%02x")
-    return text + " system" + written(system, 0x3000, 16, " %04x=%02x")
-  }
+  fun state() = " tuner" + (5 until 32).joinToString("") { " %02x".format(tuner[it]) } +
+    " page0" + written(pages[0], 0..255, " %02x=%02x") + " page1" + written(pages[1], 0..255, " %02x=%02x") +
+    " system" + written(system, 0x3000..0x300f, " %04x=%02x")
 }
 
 class DongleTest {

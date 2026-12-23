@@ -1,27 +1,21 @@
 package detector
 
 import kotlin.random.Random
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import kotlin.test.*
 
 class BluetoothTest {
-  private fun hear(hex: String): Identity {
-    return identify(Advert(hex.replace(" ", "").chunked(2).map { it.toInt(16).toByte() }.toByteArray()))
-  }
+  private fun bytesOf(hex: String) = hex.replace(" ", "").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+  private fun hexOf(text: String) = text.toByteArray().joinToString("") { "%02x".format(it) }
+
+  private fun hear(vararg messages: String) = identify(messages.fold(Advert()) { advert, hex -> advert.add(bytesOf(hex)) })
 
   // Wraps the contents in their length and type.
-  private fun part(type: String, contents: String): String {
-    return "%02x".format(contents.replace(" ", "").length / 2 + 1) + type + contents
-  }
+  private fun part(type: String, contents: String) = "%02x".format(contents.replace(" ", "").length / 2 + 1) + type + contents
 
-  private fun name(text: String): String {
-    return part("09", text.toByteArray().joinToString("") { "%02x".format(it) })
-  }
+  private fun name(text: String) = part("09", hexOf(text))
 
-  private fun text(text: String): String {
-    return text.toByteArray().joinToString("") { "%02x".format(it) }.padEnd(40, '0')
-  }
+  private fun text(text: String) = hexOf(text).padEnd(40, '0')
 
   @Test
   fun tellsAirTagsFromOtherAppleDevices() {
@@ -64,8 +58,8 @@ class BluetoothTest {
     val pairing = hear(part("16", "2cfe d446a7"))
     assertEquals("Sony WH-1000XM5", pairing.name)
     assertEquals("On", pairing.facts["Pairing mode"])
-    assertEquals("Known affected model, unless updated", pairing.facts["WhisperPair"])
-    assertEquals("Known affected model, unless updated", hear(name("LE_WH-1000XM4")).facts["WhisperPair"])
+    assertEquals("Vulnerable unless patched", pairing.facts["WhisperPair"])
+    assertEquals("Vulnerable unless patched", hear(name("LE_WH-1000XM4")).facts["WhisperPair"])
     assertNull(hear(name("JBL TUNE BEAM 2") + part("16", "2cfe 123456")).facts["WhisperPair"])
     assertNull(hear(name("4")).facts["WhisperPair"])
   }
@@ -82,25 +76,25 @@ class BluetoothTest {
   @Test
   fun readsPhonesAndComputers() {
     val phone = hear("0aff4c001005471c839096")
-    assertEquals("Screen on", phone.facts["Doing"])
+    assertEquals("Screen on", phone.facts["Activity"])
     assertEquals("On", phone.facts["Wi-Fi"])
     assertEquals("Apple Watch", hear("0aff4c0010050a14839096").name)
     val laptop = hear("1eff0600010f2102" + "00".repeat(23))
     assertEquals("Windows laptop", laptop.name)
-    assertEquals("Open to everyone", laptop.facts["Nearby sharing"])
+    assertEquals("Everyone", laptop.facts["Nearby sharing"])
     assertEquals("80%", hear(part("ff", "4c00 0e06 0100 50 0007 03")).facts["Battery"])
   }
 
   @Test
   fun readsBeacons() {
     val beacon = hear("0201061aff4c000215e2c56db5dffb48d2b060d0f5a71096e000010002c5")
-    assertEquals("e2c56db5-dffb-48d2-b060-d0f5a71096e0", beacon.facts["Beacon ID"])
-    assertEquals("1, 2", beacon.facts["Major and minor"])
-    assertEquals("https://example.com/", hear(part("16", "aafe 10 00 03 6578616d706c65 00")).facts["Link"])
+    assertEquals("e2c56db5-dffb-48d2-b060-d0f5a71096e0", beacon.facts["UUID"])
+    assertEquals("1, 2", beacon.facts["Major, minor"])
+    assertEquals("https://example.com/", hear(part("16", "aafe 10 00 03 6578616d706c65 00")).facts["URL"])
     val state = hear(part("16", "aafe 20 00 0bb8 1580 00000001 000d2f00")).facts
     assertEquals("3000 mV", state["Battery"])
     assertEquals("21 °C", state["Temperature"])
-    assertEquals("1 days", state["Running for"])
+    assertEquals("1 d 0 h", state["Uptime"])
   }
 
   @Test
@@ -116,7 +110,7 @@ class BluetoothTest {
     assertEquals("36 km/h", found.facts["Speed"])
     assertEquals("50 m", found.facts["Height"])
     assertEquals("52.37092, 4.63226", found.facts["Pilot position"])
-    assertEquals("NLD87astrdge12k8", found.facts["Operator"])
+    assertEquals("NLD87astrdge12k8", found.facts["Operator ID"])
     assertEquals("1581F45T7229100S5G1T", hear(part("16", "faff 0d02" + serial)).facts["Serial number"])
   }
 
@@ -126,6 +120,13 @@ class BluetoothTest {
     assertEquals("Flipper Zero", flipper.name)
     assertEquals("White", flipper.facts["Colour"])
     assertEquals("Ray-Ban or Oakley smart glasses", hear(part("ff", "530d 01")).name)
+  }
+
+  @Test
+  fun addsUpWhatAnAddressSends() {
+    val bag = hear(name("Bag"), "1eff4c00121910" + "00".repeat(24), part("03", "0f18"))
+    assertEquals("AirTag", bag.name)
+    assertEquals("Battery level", bag.facts["Services"])
   }
 
   @Test

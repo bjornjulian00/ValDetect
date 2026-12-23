@@ -1,22 +1,90 @@
 package detector.app
 
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.location.LocationManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.runtime.*
 import detector.Devices
 import detector.Station
+import java.util.concurrent.Executors
 
-// A radio to list devices from. Each one is a tab.
-interface Source {
-  val name: String
-  val groups: List<String>  // Shown in this order, even while empty
-  val permissions: List<String> get() = emptyList()  // Asked for once, when the app opens
-  val devices: Devices
-  val status: String        // One line on what it is doing, or what it needs from you
-  var lockedTo: String      // The group to concentrate on, or empty for all of them
+const val SECOND = 1000L
+val LOCATION = listOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
 
-  // What to play out loud instead of looking around. Most radios have nothing to play.
-  var playing: Station?
-    get() = null
-    set(_) {}
+// The button at the top right.
+class Action(val label: String, val run: () -> Unit)
 
-  fun start()
-  fun stop()
+// A radio to list devices from. Each one is a tab, and only the one on the screen is listening.
+abstract class Source(protected val context: Context, val name: String, val icon: Int, val unit: String, val permissions: List<String>) {
+  val devices = Devices()
+  var status by mutableStateOf("")
+    protected set
+  var action by mutableStateOf<Action?>(null)
+    protected set
+  var unfolded by mutableStateOf(emptySet<String>())
+    protected set
+  @Volatile protected var isOnScreen = false
+    private set
+  private val worker = Executors.newSingleThreadExecutor()
+  private val location = context.getSystemService(LocationManager::class.java)
+
+  fun start() {
+    isOnScreen = true
+    worker.execute {
+      while (isOnScreen) {
+        listen()
+        Thread.sleep(SECOND)
+      }
+      rest()
+    }
+  }
+
+  fun stop() {
+    isOnScreen = false
+  }
+
+  protected abstract fun listen()  // Called every second
+  protected open fun rest() {}
+
+  // The groups to show, given the ones with something in them, strongest first.
+  open fun order(found: Set<String>): Collection<String> = found
+
+  open fun toggle(group: String) {
+    unfolded = if (group in unfolded) unfolded - group else unfolded + group
+  }
+
+  open fun play(station: Station) {}
+
+  // Says what is in the way of hearing anything, with a button to go and change that.
+  protected fun isReady(isOn: Boolean, settings: String): Boolean {
+    val app = Uri.fromParts("package", context.packageName, null)
+    val (problem, label, place) = when {
+      permissions.any { context.checkSelfPermission(it) != PERMISSION_GRANTED } ->
+        Triple("$name needs your permission", "Allow", Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
+      !isOn -> Triple("$name is off", "Turn on", Intent(settings))
+      !location.isLocationEnabled -> Triple("Android needs location on for this", "Turn on", Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+      else -> return true
+    }
+    status = problem
+    action = Action(label) { context.startActivity(place.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    return false
+  }
+}
+
+// Who made the hardware behind an address. The list is Wireshark's, by the first 6, 7 or 9 digits.
+class Makers(private val context: Context) {
+  private val names by lazy {
+    context.assets.open("makers.txt").bufferedReader().useLines { lines -> lines.associate { it.substringBefore(' ') to it.substringAfter(' ') } }
+  }
+
+  fun of(address: String): String? {
+    val digits = address.replace(":", "").lowercase()
+    if (digits[1] in "2367abef") return null  // Made up by the device, so it names nobody
+    return listOf(9, 7, 6).firstNotNullOfOrNull { names[digits.take(it)] }
+  }
 }

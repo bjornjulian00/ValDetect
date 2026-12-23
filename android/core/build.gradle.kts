@@ -12,7 +12,7 @@ java {
   targetCompatibility = JavaVersion.VERSION_17
 }
 
-application { mainClass = "detector.ReplayKt" }
+application { mainClass = "detector.ScannerKt" }
 
 dependencies { testImplementation(kotlin("test")) }
 

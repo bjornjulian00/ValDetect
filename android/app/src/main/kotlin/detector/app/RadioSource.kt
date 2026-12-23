@@ -4,103 +4,78 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbDevice
-import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
+import android.hardware.usb.UsbRequest
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import detector.Devices
-import detector.Dongle
-import detector.DongleLost
-import detector.GROUPS
-import detector.STOPS
-import detector.SOUND_RATE
-import detector.Scanner
-import detector.Station
-import detector.clock
-import detector.megahertz
-import kotlin.concurrent.thread
+import detector.*
+import java.nio.ByteBuffer
+import java.util.concurrent.TimeoutException
 
 const val REALTEK = 0x0bda
 const val RTL2832U = 0x2838
-const val RETRY_MILLIS = 1000L
 const val SPEAKER_BYTES = 48_000  // Half a second, so a late piece is not heard
+const val CONTROL_TIMEOUT = 300
+const val STREAM_TIMEOUT = 1000L
+const val BLOCKS = 16
+const val BLOCK_BYTES = 64 * 1024
 
-private val ONE_AT_A_TIME = Any()  // Android can open a second screen while the first is still letting go of the dongle
-
-class RadioSource(private val context: Context) : Source {
-  override val name = "Radio"
-  override val groups = GROUPS
-  override val devices = Devices()
-  @Volatile override var lockedTo = ""
-  @Volatile override var playing: Station? = null
-  override val status get() = scanner?.let { "Listening at " + megahertz(it.tunedTo) } ?: need
-
+// Everything the dongle can hear. It goes round all groups, or stays with the one that is folded out.
+class RadioSource(context: Context) : Source(context, "Radio", R.drawable.radio, "dB", emptyList()) {
   private val usb = context.getSystemService(UsbManager::class.java)
-  @Volatile private var need = ""
-  @Volatile private var scanner: Scanner? = null
-  @Volatile private var worker: Thread? = null
-  @Volatile private var asked = false
+  @Volatile private var playing: Station? = null
 
-  override fun start() {
-    asked = false
-    val previous = worker
-    worker = thread {
-      previous?.join()
-      while (worker == Thread.currentThread()) {
-        listen()
-        Thread.sleep(RETRY_MILLIS)
-      }
+  override fun order(found: Set<String>) = GROUPS.sortedBy { it !in found }
+
+  override fun toggle(group: String) {
+    unfolded = if (group in unfolded) emptySet() else setOf(group)
+  }
+
+  override fun play(station: Station) {
+    playing = station
+    action = Action("Stop") {
+      playing = null
+      action = null
     }
   }
 
-  override fun stop() {
-    worker = null
-  }
-
-  private fun listen() {
+  override fun listen() {
+    playing = null
+    action = null
     val device = usb.deviceList.values.find { it.vendorId == REALTEK && it.productId == RTL2832U }
     if (device == null) {
-      asked = false
-      need = "Plug in the RTL-SDR dongle"
+      status = "No RTL-SDR dongle connected"
       devices.forgetBefore(clock())
       return
     }
     if (!usb.hasPermission(device)) {
-      need = "Allow the app to use the dongle, or plug it in again"
-      askFor(device)
+      status = "The dongle needs your permission"
+      val answer = Intent("detector.app.USB").setPackage(context.packageName)
+      action = Action("Allow") { usb.requestPermission(device, PendingIntent.getBroadcast(context, 0, answer, PendingIntent.FLAG_IMMUTABLE)) }
       return
     }
     try {
-      synchronized(ONE_AT_A_TIME) { scan(device) }
+      scan(device)
     } catch (lost: DongleLost) {
-      need = "Lost the dongle, trying again"
+      status = "Dongle lost, retrying"
     }
-    scanner = null
-  }
-
-  private fun askFor(device: UsbDevice) {
-    if (asked) return
-    asked = true
-    val answer = Intent("detector.app.USB").setPackage(context.packageName)
-    usb.requestPermission(device, PendingIntent.getBroadcast(context, 0, answer, PendingIntent.FLAG_MUTABLE))
   }
 
   private fun scan(device: UsbDevice) {
-    val link = AndroidUsb(device, open(device))
+    val link = AndroidUsb(device, usb)
     val speaker = speaker()
     try {
       val dongle = Dongle(link)
       if (!dongle.start()) {
-        need = "This is not an RTL-SDR Blog V4"
+        status = "Not an RTL-SDR Blog V4"
         return
       }
-      val scanning = Scanner(dongle, STOPS, devices) { speaker.write(it, 0, it.size) }
-      scanner = scanning
-      while (worker == Thread.currentThread()) {
-        scanning.lockedTo = lockedTo
-        scanning.station = playing
-        scanning.step()
+      val scanner = Scanner(dongle, STOPS, devices, ::showFrequency) { speaker.write(it, 0, it.size) }
+      while (isOnScreen) {
+        scanner.lockedTo = unfolded.singleOrNull() ?: ""
+        scanner.station = playing
+        scanner.step()
       }
       dongle.stop()
     } finally {
@@ -109,12 +84,9 @@ class RadioSource(private val context: Context) : Source {
     }
   }
 
-  private fun open(device: UsbDevice): UsbDeviceConnection {
-    try {
-      return usb.openDevice(device) ?: throw DongleLost()
-    } catch (unplugged: IllegalArgumentException) {
-      throw DongleLost()
-    }
+  private fun showFrequency(hz: Int) {
+    val what = if (playing != null) "Playing" else if (unfolded.isEmpty()) "Listening at" else "Staying on ${unfolded.first()},"
+    status = "$what ${megahertz(hz)}"
   }
 
   private fun speaker(): AudioTrack {
@@ -122,5 +94,84 @@ class RadioSource(private val context: Context) : Source {
       .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
     val use = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
     return AudioTrack.Builder().setAudioFormat(format).setAudioAttributes(use).setBufferSizeInBytes(SPEAKER_BYTES).build().apply { play() }
+  }
+}
+
+// Keeps several reads waiting at once, so the next is ready the moment one fills.
+class AndroidUsb(device: UsbDevice, usb: UsbManager) : UsbLink {
+  private val connection = runCatching { usb.openDevice(device) }.getOrNull() ?: throw DongleLost()  // It throws when just unplugged
+  private val samples = device.getInterface(0)
+  private val requests = List(BLOCKS) { UsbRequest() }
+  private var waiting = 0
+  private var current: UsbRequest? = null
+
+  init {
+    if (!connection.claimInterface(samples, true)) {
+      connection.close()
+      throw DongleLost()
+    }
+    for (request in requests) {
+      request.initialize(connection, samples.getEndpoint(0))
+      request.clientData = ByteBuffer.allocateDirect(BLOCK_BYTES)
+    }
+  }
+
+  override fun send(value: Int, index: Int, data: ByteArray) {
+    if (connection.controlTransfer(0x40, 0, value, index, data, data.size, CONTROL_TIMEOUT) < 0) throw DongleLost()
+  }
+
+  override fun ask(value: Int, index: Int, count: Int): ByteArray {
+    val data = ByteArray(count)
+    if (connection.controlTransfer(0xc0, 0, value, index, data, count, CONTROL_TIMEOUT) < 0) throw DongleLost()
+    return data
+  }
+
+  override fun startStream() = requests.forEach { queue(it) }
+
+  override fun readStream(bytes: Int): ByteArray {
+    val data = ByteArray(bytes)
+    var filled = 0
+    while (filled < bytes) {
+      val request = current ?: finished().also { bufferOf(it).flip() }
+      val buffer = bufferOf(request)
+      val count = minOf(buffer.remaining(), bytes - filled)
+      buffer.get(data, filled, count)
+      filled = filled + count
+      current = request
+      if (buffer.hasRemaining()) continue
+      current = null
+      queue(request)
+    }
+    return data
+  }
+
+  override fun stopStream() {
+    current = null
+    for (request in requests) request.cancel()
+    while (waiting > 0) finished()
+  }
+
+  fun close() {
+    for (request in requests) request.close()
+    connection.releaseInterface(samples)
+    connection.close()
+  }
+
+  private fun bufferOf(request: UsbRequest) = request.clientData as ByteBuffer
+
+  private fun queue(request: UsbRequest) {
+    bufferOf(request).clear()
+    if (!request.queue(bufferOf(request))) throw DongleLost()
+    waiting = waiting + 1
+  }
+
+  private fun finished(): UsbRequest {
+    try {
+      val request = connection.requestWait(STREAM_TIMEOUT) ?: throw DongleLost()
+      waiting = waiting - 1
+      return request
+    } catch (late: TimeoutException) {
+      throw DongleLost()
+    }
   }
 }

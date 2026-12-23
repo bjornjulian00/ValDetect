@@ -1,53 +1,47 @@
 package detector
 
 const val LEVELS_KEPT = 40
+const val LETTERS_KEPT = 100
+const val DEVICES_KEPT = 2_000
 
-// One thing heard once. The key is the same every time that thing is heard.
-class Sighting(val key: String, val name: String, val where: String, val level: Int) {
-  val facts = LinkedHashMap<String, String>()
-  var station: Station? = null  // Set if it can be listened to
+// Can hide text or turn it around, so none of it gets through from strangers.
+private val TRICKS = setOf(CharCategory.CONTROL, CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR,
+  CharCategory.PRIVATE_USE, CharCategory.UNASSIGNED)
+
+fun readable(text: String?) = text.orEmpty().filter { it.category !in TRICKS }.trim().take(LETTERS_KEPT)
+
+// One thing heard once. The key is the same every time that thing is heard, and stands in for a name it did not give.
+// Facts it did not give are left out.
+class Sighting(val key: String, name: String, where: String, val level: Int, facts: Map<String, String?> = emptyMap(),
+  val station: Station? = null) {  // The station is for what can be listened to
+  val name = readable(name).ifEmpty { key }
+  val where = readable(where)
+  val facts = facts.mapValues { readable(it.value) }.filterValues { it != "" }
 }
 
-data class Device(
-  val group: String,
-  val key: String,
-  val name: String,
-  val where: String,
-  val level: Int,
-  val best: Int,
-  val worst: Int,
-  val times: Int,
-  val firstHeard: Long,
-  val lastHeard: Long,
-  val facts: Map<String, String>,
-  val station: Station?,
-  val levels: List<Int>)  // The latest few
+// The same thing, with everything it gave away since it was first heard.
+class Device(val id: String, val group: String, val latest: Sighting, before: Device?) {
+  val name: String = if (latest.name == latest.key && before != null) before.name else latest.name
+  val facts: Map<String, String> = before?.facts.orEmpty() + latest.facts
+  val levels: List<Int> = (before?.levels.orEmpty() + latest.level).takeLast(LEVELS_KEPT)
+  val best: Int = maxOf(latest.level, before?.best ?: latest.level)
+  val times: Int = 1 + (before?.times ?: 0)
+  val lastHeard = clock()
+  val firstHeard: Long = before?.firstHeard ?: lastHeard
+}
+
+// Drops what was used longest ago once it is full, so that nobody can fill the memory with made up devices.
+class Recent<K, V>(private val most: Int) : LinkedHashMap<K, V>(16, 0.75f, true) {
+  override fun removeEldestEntry(eldest: Map.Entry<K, V>) = size > most
+}
 
 // Everything heard lately. The radios write to it while the screen reads it.
 class Devices {
-  private val table = LinkedHashMap<String, Device>()
+  private val table = Recent<String, Device>(DEVICES_KEPT)
 
   @Synchronized
-  fun hear(group: String, sighting: Sighting) {
-    val id = group + "/" + sighting.key
-    val now = clock()
-    val old = table[id]
-    if (old == null) {
-      table[id] = Device(group, sighting.key, sighting.name, sighting.where, sighting.level, sighting.level,
-        sighting.level, 1, now, now, sighting.facts, sighting.station, listOf(sighting.level))
-      return
-    }
-    table[id] = old.copy(
-      name = sighting.name,
-      where = sighting.where,
-      level = sighting.level,
-      best = maxOf(old.best, sighting.level),
-      worst = minOf(old.worst, sighting.level),
-      times = old.times + 1,
-      lastHeard = now,
-      facts = old.facts + sighting.facts,
-      station = sighting.station,
-      levels = (old.levels + sighting.level).takeLast(LEVELS_KEPT))
+  fun hear(group: String, sighting: Sighting, id: String = sighting.key) {
+    table[id] = Device(id, group, sighting, table[id])
   }
 
   @Synchronized
@@ -56,12 +50,7 @@ class Devices {
   }
 
   @Synchronized
-  fun all(): List<Device> {
-    return table.values.toList()
-  }
+  fun all() = table.values.toList()
 }
 
-// Milliseconds, on a clock that never jumps.
-fun clock(): Long {
-  return System.nanoTime() / 1_000_000
-}
+fun clock() = System.nanoTime() / 1_000_000  // Milliseconds, and never jumps

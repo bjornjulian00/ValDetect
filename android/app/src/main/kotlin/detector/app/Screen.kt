@@ -1,203 +1,185 @@
 package detector.app
 
+import android.app.Application
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import detector.Device
 import detector.LEVELS_KEPT
 import detector.Station
 import detector.clock
 import kotlinx.coroutines.delay
 
-val BACKGROUND = Color(0xff0e1113)
-val CARD = Color(0xff181c1f)
-val LINE = Color(0xff4d5761)
-val TEXT = Color(0xffe8ebee)
-val DIM = Color(0xffaab3bc)
-val ACCENT = Color(0xffef4444)
-val CORNERS = RoundedCornerShape(14.dp)
-
 const val REFRESH_MILLIS = 500L
-const val QUIETEST = -100
+const val QUIETEST = -100  // At the bottom of the graph
 const val LOUDEST = -20
 
+// Holds the radios, so that they and what they found outlive the screen.
+class App : Application() {
+  private val makers = Makers(this)
+  val sources by lazy { listOf(RadioSource(this), WifiSource(this, makers), BluetoothSource(this, makers)) }
+}
+
+class MainActivity : ComponentActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    enableEdgeToEdge()
+    setRecentsScreenshotEnabled(false)  // What was found stays out of the list of open apps
+    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    val sources = (application as App).sources
+    requestPermissions(sources.flatMap { it.permissions }.distinct().toTypedArray(), 0)
+    setContent { Screen(sources) }
+  }
+}
+
 @Composable
-fun Screen(sources: List<Source>) {
-  var tab by remember { mutableIntStateOf(0) }
-  var opened by remember { mutableStateOf("") }
-  var devices by remember { mutableStateOf(emptyList<Device>()) }
-  var groups by remember { mutableStateOf(emptyList<String>()) }
-  var status by remember { mutableStateOf("") }
-  var locked by remember(tab) { mutableStateOf(sources[tab].lockedTo) }
-  var playing by remember(tab) { mutableStateOf(sources[tab].playing) }
-  var now by remember { mutableLongStateOf(clock()) }
+fun Screen(sources: List<Source>, first: Int = 0) {
+  var tab by rememberSaveable { mutableIntStateOf(first) }
   val source = sources[tab]
-  val found = devices.groupBy { it.group }
-  val (busy, quiet) = groups.partition { it in found || it == locked }
+  val bar = key(tab) { TopAppBarDefaults.exitUntilCollapsedScrollBehavior() }
+  val context = LocalContext.current
 
-  LaunchedEffect(tab) {
+  LifecycleStartEffect(source) {
+    source.start()
+    onStopOrDispose { source.stop() }
+  }
+
+  MaterialExpressiveTheme(if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)) {
+    Scaffold(
+      Modifier.nestedScroll(bar.nestedScrollConnection),
+      topBar = {
+        MediumFlexibleTopAppBar({ Text(source.name) }, subtitle = { Text(source.status) }, scrollBehavior = bar,
+          navigationIcon = { Icon(painterResource(R.drawable.vallem), "Vallem", Modifier.padding(16.dp, 0.dp), MaterialTheme.colorScheme.primary) },
+          actions = { source.action?.let { Button(it.run, Modifier.padding(end = 8.dp)) { Text(it.label) } } })
+      },
+      bottomBar = {
+        ShortNavigationBar {
+          for ((n, it) in sources.withIndex()) {
+            ShortNavigationBarItem(n == tab, { tab = n }, { Icon(painterResource(it.icon), null) }, { Text(it.name) })
+          }
+        }
+      }) { edges -> key(tab) { DeviceList(source, edges) } }
+  }
+}
+
+// Groups that fold out, except that a device alone in its group is shown right away.
+@Composable
+private fun DeviceList(source: Source, edges: PaddingValues) {
+  var opened by rememberSaveable { mutableStateOf("") }
+  var now by remember { mutableLongStateOf(clock()) }
+  LaunchedEffect(Unit) {
     while (true) {
-      devices = source.devices.all()
-      groups = source.groups
-      status = source.status
-      now = clock()
       delay(REFRESH_MILLIS)
+      now = clock()
     }
   }
 
-  Column(Modifier.fillMaxSize().background(BACKGROUND).safeDrawingPadding().padding(horizontal = 12.dp)) {
-    Words("Device Detector", 32.sp, weight = FontWeight.ExtraBold, modifier = Modifier.padding(6.dp, 12.dp, 6.dp, 0.dp))
-    Words(status, 15.sp, DIM, Modifier.padding(6.dp, 0.dp, 6.dp, 12.dp))
-    Tabs(sources.map { it.name }, tab) { tab = it }
-    LazyColumn(Modifier.fillMaxSize().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      items(busy + quiet, { it }) { group ->
-        Group(group, found[group].orEmpty(), group == locked, opened, playing, now,
-          onLock = {
-            locked = if (locked == group) "" else group
-            source.lockedTo = locked
-          },
-          onPlay = { station ->
-            playing = if (playing == station) null else station
-            source.playing = playing
-          },
-          onOpen = { key -> opened = if (opened == key) "" else key })
+  val found = remember(now) { source.devices.all().sortedBy { it.firstHeard }.sortedByDescending { it.best }.groupBy { it.group } }
+  val rows = ArrayList<Pair<String, @Composable (ListItemShapes) -> Unit>>()  // Each has a key, and is drawn in the shape that fits its place
+  for (group in source.order(found.keys)) {
+    val devices = found[group].orEmpty()
+    val isAlone = devices.size == 1
+    val isUnfolded = group in source.unfolded
+    if (!isAlone) rows.add("group $group" to { Header(group, devices.size, isUnfolded, it) { source.toggle(group) } })
+    if (!isAlone && !isUnfolded) continue
+    for (device in devices) {
+      val isOpen = if (isAlone) isUnfolded else opened == device.id
+      rows.add("device ${device.id}" to {
+        DeviceRow(device, source.unit, isAlone, isOpen, it) {
+          if (isAlone) source.toggle(group) else opened = if (isOpen) "" else device.id
+        }
+      })
+      if (isOpen) rows.add("details ${device.id}" to { Details(device, source.unit, now, source::play, it) })
+    }
+  }
+
+  LazyColumn(Modifier.fillMaxSize().padding(edges), contentPadding = PaddingValues(16.dp),
+    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+    itemsIndexed(rows, { _, (key) -> key }) { n, (_, row) ->
+      Box(Modifier.animateItem()) { row(ListItemDefaults.segmentedShapes(n, rows.size)) }
+    }
+  }
+}
+
+@Composable
+private fun cardColors() = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+
+@Composable
+private fun Header(name: String, count: Int, isUnfolded: Boolean, shapes: ListItemShapes, onClick: () -> Unit) {
+  SegmentedListItem(selected = isUnfolded, onClick = onClick, shapes = shapes, colors = cardColors(),
+    trailingContent = {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("$count")
+        Icon(painterResource(R.drawable.unfold), null, Modifier.rotate(if (isUnfolded) 180f else 0f))
+      }
+    }) { Text(name) }
+}
+
+@Composable
+private fun DeviceRow(device: Device, unit: String, isAlone: Boolean, isOpen: Boolean, shapes: ListItemShapes, onClick: () -> Unit) {
+  val isNamesake = device.name == device.group  // Access points are, so below the name of their network they go by the rest
+  val (title, subtitle) = when {
+    isNamesake && !isAlone -> device.latest.where to null
+    isNamesake || !isAlone -> device.name to device.latest.where
+    else -> device.name to "${device.group}, ${device.latest.where}"
+  }
+  SegmentedListItem(selected = isOpen, onClick = onClick, shapes = shapes, colors = cardColors(),
+    supportingContent = subtitle?.let { { Text(it) } },
+    trailingContent = { Text("${device.latest.level} $unit") }) { Text(title) }
+}
+
+@Composable
+private fun Details(device: Device, unit: String, now: Long, onPlay: (Station) -> Unit, shapes: ListItemShapes) {
+  val facts = device.facts + mapOf(
+    "Best signal" to "${device.best} $unit",
+    "Heard" to "${device.times} times",
+    "First heard" to ago(now - device.firstHeard),
+    "Last heard" to ago(now - device.lastHeard))
+  SegmentedListItem(shapes, colors = cardColors()) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Levels(device.levels)
+      device.latest.station?.let { Button({ onPlay(it) }, Modifier.fillMaxWidth()) { Text("Listen") } }
+      for ((label, value) in facts) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+          Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+          Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
+        }
       }
     }
   }
 }
 
+// The latest signal strengths, newest on the right.
 @Composable
-fun Tabs(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-  Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    for (n in names.indices) {
-      val color = if (n == selected) ACCENT else BACKGROUND
-      val edge = if (n == selected) ACCENT else LINE
-      Box(Modifier.weight(1f).clip(CORNERS).background(color).border(2.dp, edge, CORNERS).clickable { onSelect(n) }
-        .padding(12.dp), Alignment.Center) { Words(names[n], 17.sp) }
+private fun Levels(levels: List<Int>) {
+  Row(Modifier.fillMaxWidth().height(64.dp), Arrangement.spacedBy(2.dp), Alignment.Bottom) {
+    for (level in List(LEVELS_KEPT - levels.size) { QUIETEST } + levels) {
+      val share = (level - QUIETEST).toFloat() / (LOUDEST - QUIETEST)
+      Box(Modifier.weight(1f).fillMaxHeight(share.coerceIn(0.03f, 1f)).background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall))
     }
   }
 }
 
-@Composable
-fun Group(name: String, devices: List<Device>, locked: Boolean, opened: String, playing: Station?, now: Long,
-  onLock: () -> Unit, onPlay: (Station) -> Unit, onOpen: (String) -> Unit) {
-  val color = if (devices.isEmpty()) DIM else TEXT
-  val height = if (devices.isEmpty()) 8.dp else 14.dp
-  Column(Modifier.fillMaxWidth().clip(CORNERS).background(CARD).border(2.dp, if (locked) ACCENT else LINE, CORNERS)) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onLock).padding(16.dp, height), verticalAlignment = Alignment.CenterVertically) {
-      Words(name, 20.sp, color, Modifier.weight(1f))
-      if (locked) Words("LOCKED", 13.sp, ACCENT, Modifier.padding(end = 12.dp))
-      Words(devices.size.toString(), 20.sp, color)
-    }
-    for (device in devices.sortedByDescending { it.best }) {
-      val isOpen = opened == name + device.key
-      Box(Modifier.fillMaxWidth().height(2.dp).background(LINE))
-      DeviceRow(device, isOpen, playing, if (isOpen) now else 0, onPlay) { onOpen(name + device.key) }
-    }
-  }
-}
-
-@Composable
-fun DeviceRow(device: Device, open: Boolean, playing: Station?, now: Long, onPlay: (Station) -> Unit, onClick: () -> Unit) {
-  Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 12.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Column(Modifier.weight(1f)) {
-        Words(device.name, 18.sp)
-        Words(device.where, 14.sp, DIM)
-      }
-      Words("${device.level} dB", 18.sp)
-    }
-    LevelBar(device.level)
-    if (!open) return@Column
-    History(device.levels)
-    device.station?.let { PlayButton(it == playing) { onPlay(it) } }
-    for ((label, value) in device.facts) Fact(label, value)
-    Fact("Best", "${device.best} dB")
-    Fact("Worst", "${device.worst} dB")
-    Fact("Heard", "${device.times} times")
-    Fact("First", ago(now - device.firstHeard))
-    Fact("Last", ago(now - device.lastHeard))
-  }
-}
-
-@Composable
-fun LevelBar(level: Int) {
-  Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(6.dp).clip(CORNERS).background(BACKGROUND)) {
-    Box(Modifier.fillMaxWidth(shareOf(level)).fillMaxHeight().background(ACCENT))
-  }
-}
-
-@Composable
-fun History(levels: List<Int>) {
-  Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(64.dp), Arrangement.spacedBy(3.dp), Alignment.Bottom) {
-    for (n in 0 until LEVELS_KEPT) {
-      val level = levels.getOrNull(n - LEVELS_KEPT + levels.size)
-      val color = if (level == null) LINE else ACCENT
-      Box(Modifier.weight(1f).fillMaxHeight(shareOf(level ?: QUIETEST)).background(color))
-    }
-  }
-}
-
-@Composable
-fun PlayButton(isPlaying: Boolean, onClick: () -> Unit) {
-  val color = if (isPlaying) ACCENT else CARD
-  val edge = if (isPlaying) ACCENT else LINE
-  Box(Modifier.padding(top = 14.dp).fillMaxWidth().clip(CORNERS).background(color).border(2.dp, edge, CORNERS)
-    .clickable(onClick = onClick).padding(12.dp), Alignment.Center) { Words(if (isPlaying) "Stop" else "Listen", 17.sp) }
-}
-
-@Composable
-fun Fact(label: String, value: String) {
-  Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(16.dp)) {
-    Words(label, 15.sp, DIM)
-    Words(value, 15.sp, modifier = Modifier.weight(1f), align = TextAlign.End)
-  }
-}
-
-@Composable
-fun Words(text: String, size: TextUnit, color: Color = TEXT, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.SemiBold,
-  align: TextAlign = TextAlign.Start) {
-  Text(text, modifier, color, fontSize = size, fontWeight = weight, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
-}
-
-fun shareOf(level: Int): Float {
-  return ((level - QUIETEST).toFloat() / (LOUDEST - QUIETEST)).coerceIn(0.03f, 1f)
-}
-
-fun ago(millis: Long): String {
+private fun ago(millis: Long): String {
   val seconds = millis / 1000
-  if (seconds < 60) return "${seconds}s ago"
-  return "${seconds / 60}m ${seconds % 60}s ago"
+  return if (seconds < 60) "$seconds s ago" else "${seconds / 60} min ${seconds % 60} s ago"
 }

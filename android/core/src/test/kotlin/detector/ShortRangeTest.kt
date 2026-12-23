@@ -1,28 +1,16 @@
 package detector
 
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.test.Test
-import kotlin.test.assertEquals
+import kotlin.test.*
 
 class ShortRangeTest {
   private fun fsk(bits: IntArray, samples: Int, shift: Double, rate: Double): Wave {
-    val held = FloatArray(bits.size * samples) { (if (bits[it / samples] == 1) shift else -shift).toFloat() }
-    return transmitFm(smooth(held, FloatArray(5) { 0.2f }).map { it.toDouble() }.toDoubleArray(), rate)
-  }
-
-  private fun bitsOf(text: String): IntArray {
-    return IntArray(text.length) { text[it] - '0' }
-  }
-
-  private fun bitsFrom(bytes: List<Int>): IntArray {
-    return bytes.flatMap { bitsOf(it.toLong(), 8).toList() }.toIntArray()
+    return transmitFm(hold(bits.map { if (it == 1) shift else -shift }, samples, FloatArray(5) { 0.2f }), rate)
   }
 
   @Test
   fun readsAWaterMeter() {
     val header = listOf(0x2e, 0x44, 0xb4, 0x09, 0x70, 0x12, 0x16, 0x18, 0x13, 0x07)
-    val check = remainder(bitsFrom(header), 0, 80, 0x3d65, 16, 0) xor 0xffff
+    val check = remainder(bitsOf(header), 0, 80, 0x3d65, 16, 0) xor 0xffff
     val halves = (header + listOf(check shr 8, check and 0xff)).flatMap { listOf(it shr 4, it and 15) }
     val chips = "01".repeat(20) + "0000111101" + halves.joinToString("") { THREE_OF_SIX[it].toString(2).padStart(6, '0') } + "0011".repeat(100)
     val air = Air(868_950_000, 2_000_000, 0.1)
@@ -36,15 +24,16 @@ class ShortRangeTest {
   fun readsBothKindsOfZWave() {
     val short = listOf(0xc0, 0xff, 0xee, 0x01, 0x05, 0x41, 0x03, 0x0c, 0x01, 0x20, 0x01)
     val long = listOf(0xc0, 0xff, 0xee, 0x01, 0x07, 0x41, 0x03, 0x0d, 0x11, 0xff, 0x20)
-    val check = remainder(bitsFrom(long), 0, 88, 0x1021, 16, 0x1d0f)
+    val check = remainder(bitsOf(long), 0, 88, 0x1021, 16, 0x1d0f)
     val start = List(10) { 0x55 } + 0xf0
     val air = Air(868_950_000, 2_000_000, 0.1)
-    air.add(fsk(bitsFrom(start + short + short.fold(0xff) { a, b -> a xor b } + 0), 10, 20_000.0, 400_000.0), 868_405_000, -30.0, 0.02)
-    air.add(fsk(bitsFrom(start + long + (check shr 8) + (check and 0xff) + 0), 4, 29_000.0, 400_000.0), 869_850_000, -30.0, 0.05)
+    air.add(fsk(bitsOf(start + short + short.fold(0xff) { a, b -> a xor b } + 0), 10, 20_000.0, 400_000.0), 868_405_000, -30.0, 0.02)
+    val upsideDown = fsk(bitsOf(start + long + (check shr 8) + (check and 0xff) + 0), 4, -29_000.0, 400_000.0)
+    air.add(upsideDown, 869_850_000, -30.0, 0.05)
     val found = SmartHome("Z-Wave").detect(air.capture())
-    assertEquals(listOf("Z-Wave device 5", "Z-Wave device 7"), found.map { it.name })
+    assertEquals(listOf("Z-Wave node 5", "Z-Wave node 7"), found.map { it.name })
     assertEquals(listOf("Home C0FFEE01", "Home C0FFEE01"), found.map { it.where })
-    assertEquals(listOf("Device 1", "Everyone"), found.map { it.facts["Talking to"] })
+    assertEquals(listOf("Node 1", "Broadcast"), found.map { it.facts["Recipient"] })
   }
 
   // Eight opening sweeps, the two for the sync word, and some data. Four samples for each one LoRa needs.

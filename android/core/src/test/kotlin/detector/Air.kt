@@ -1,11 +1,7 @@
 package detector
 
 import java.util.Random
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
+import kotlin.math.*
 
 // Pretend air to put pretend signals in. Levels are in dB, where 0 is as loud as the dongle can take.
 class Air(private val hz: Int, private val rate: Int, seconds: Double, noise: Double = -45.0) {
@@ -41,9 +37,7 @@ class Air(private val hz: Int, private val rate: Int, seconds: Double, noise: Do
     return captureFrom(bytes, hz, rate, 0)
   }
 
-  private fun byteFrom(value: Double): Byte {
-    return Math.round(value * 127.5 + 127.5).coerceIn(0, 255).toInt().toByte()
-  }
+  private fun byteFrom(value: Double) = (value * 127.5 + 127.5).roundToInt().coerceIn(0, 255).toByte()
 }
 
 // Turns "how many Hz off the middle at each moment" into a signal.
@@ -59,12 +53,19 @@ fun transmitFm(shifts: DoubleArray, rate: Double): Wave {
   return Wave(i, q, rate)
 }
 
-// One value per symbol, held for its length and then rounded off with a filter.
+// One value per symbol, spaced out and then rounded off with a filter.
 fun shape(symbols: DoubleArray, samples: Int, filter: FloatArray): DoubleArray {
-  val spaced = FloatArray(symbols.size * samples)
-  for (n in symbols.indices) spaced[n * samples] = (symbols[n] * samples).toFloat()
+  val spaced = FloatArray(symbols.size * samples) { if (it % samples == 0) (symbols[it / samples] * samples).toFloat() else 0f }
   return smooth(spaced, filter).map { it.toDouble() }.toDoubleArray()
 }
+
+// The same, but each value lasts for all of its symbol.
+fun hold(symbols: List<Double>, samples: Int, filter: FloatArray): DoubleArray {
+  val held = FloatArray(symbols.size * samples) { symbols[it / samples].toFloat() }
+  return smooth(held, filter).map { it.toDouble() }.toDoubleArray()
+}
+
+fun bitsOf(text: String) = IntArray(text.length) { text[it] - '0' }
 
 fun randomBits(count: Int, seed: Long): IntArray {
   val random = Random(seed)
