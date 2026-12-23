@@ -1,20 +1,27 @@
 package detector.app
 
 import android.Manifest.permission.*
+import android.app.Activity
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanSettings
+import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.wifi.WifiManager
+import android.nfc.NfcAdapter
+import android.nfc.Tag
+import android.os.Bundle
 import android.provider.Settings
 import detector.readable
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.random.Random
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 @RunWith(RobolectricTestRunner::class)
@@ -24,6 +31,7 @@ class SourceTest {
   private val phone = shadowOf(app)
   private val location = shadowOf(app.getSystemService(LocationManager::class.java))
   private val adapter = app.getSystemService(BluetoothManager::class.java).adapter
+  private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
   // The radios work on their own thread, so give them a moment.
   private fun <T> expect(wanted: T, find: () -> T) {
@@ -42,7 +50,7 @@ class SourceTest {
   fun sendsYouToWhatIsOff() {
     val wifi = app.sources[1]
     location.setLocationEnabled(false)
-    wifi.start()
+    wifi.start(activity)
     assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, fix(wifi, "Wi-Fi needs your permission", "Allow"))
     shadowOf(app.getSystemService(WifiManager::class.java)).setWifiState(WifiManager.WIFI_STATE_DISABLED)
     phone.grantPermissions(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
@@ -63,7 +71,7 @@ class SourceTest {
     phone.grantPermissions(BLUETOOTH_SCAN, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
     location.setLocationEnabled(true)
     shadowOf(adapter).setEnabled(false)
-    bluetooth.start()
+    bluetooth.start(activity)
     assertEquals(Settings.ACTION_BLUETOOTH_SETTINGS, fix(bluetooth, "Bluetooth is off", "Turn on"))
     shadowOf(adapter).setEnabled(true)
     expect(listOf(ScanSettings.SCAN_TYPE_PASSIVE)) { scans() }
@@ -72,6 +80,33 @@ class SourceTest {
     expect(listOf(ScanSettings.SCAN_TYPE_ACTIVE)) { scans() }
     bluetooth.stop()
     expect(emptyList()) { scans() }
+  }
+
+  // Android has no public way to make a badge up.
+  private fun classic(): Tag {
+    val make = Tag::class.java.getDeclaredMethod(
+      "createMockTag", ByteArray::class.java, IntArray::class.java, Array<Bundle>::class.java, Long::class.java)
+    val answer = Bundle().apply { putShort("sak", 8) }
+    return make.invoke(null, "1234ABCD".hexToByteArray(), intArrayOf(1), arrayOf(answer), 0L) as Tag
+  }
+
+  @Test
+  fun readsBadgesOnlyWhileOpen() {
+    shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_NFC, true)
+    val nfc = app.sources[3]
+    val reader = shadowOf(NfcAdapter.getDefaultAdapter(app))
+    reader.setEnabled(false)
+    nfc.start(activity)
+    assertEquals(Settings.Panel.ACTION_NFC, fix(nfc, "NFC is off", "Turn on"))
+    assertFalse(reader.isInReaderMode)
+    reader.setEnabled(true)
+    expect(true) { reader.isInReaderMode }
+    assertEquals("Hold a badge against the phone", nfc.status)
+    reader.dispatchTagDiscovered(classic())
+    assertEquals(listOf("MIFARE Classic 1K, Number 1234ABCD"), nfc.devices.all().map { "${it.name}, ${it.where}" })
+    assertEquals(setOf("MIFARE Classic 1K"), nfc.unfolded)
+    nfc.stop()
+    expect(false) { reader.isInReaderMode }
   }
 
   private fun field(type: Int, value: String) = byteArrayOf(0x10, type.toByte(), 0, value.length.toByte()) + value.toByteArray()

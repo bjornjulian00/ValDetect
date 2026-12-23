@@ -5,8 +5,9 @@ It is made for Europe and needs Android 17.
 
 ## Design
 
-* It listens. The dongle cannot transmit, and Bluetooth stays silent unless you tap "Go active". Wi-Fi is the exception: when
-  Android looks for networks it also calls out to them, from a random address.
+* It listens. The dongle cannot transmit, and Bluetooth stays silent unless you tap "Go active". There are two exceptions. When
+  Android looks for Wi-Fi networks it also calls out to them, from a random address. And a badge has no power of its own, so on the
+  NFC tab the phone gives it some and asks what it is.
 * It cannot go online, because it does not have the internet permission. A test guards the list of permissions.
 * It logs nothing and writes nothing to disk. A device is forgotten once it has been quiet for a while.
 * Only the tab on the screen listens. Leave the app and every radio stops.
@@ -47,9 +48,11 @@ which are broadcasts and not devices.
 |---|---|
 | Wi-Fi | networks and their access points, with maker, channel, security and how many clients the access point reports |
 | Bluetooth | trackers, smart glasses, drones, headphones, phones, computers and beacons, from what they broadcast |
+| NFC | what kind of badge you hold against the phone, how it is encrypted, and whether it can be copied |
 
 Android does not show which devices are connected to a network. The app never connects or pairs. "Vulnerable unless patched" is a
-match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test.
+match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test. A phone cannot see HID iCLASS badges, nor
+any that work at 125 kHz, such as HID Prox and EM4100.
 
 ## Install
 
@@ -60,7 +63,7 @@ match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), no
 
 ## Tested
 
-The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met a real dongle yet.
+The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met a real dongle yet, nor the NFC tab a real badge.
 
 * The dongle driver sends the same commands as the maker's own.
 * Real recordings of TETRA, DMR, FM radio with names, 2G, LoRa, ships, aircraft and smart meters all read right.
@@ -69,6 +72,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 * 5G reads right on signals made by [another 5G library](https://pypi.org/project/py3gpp/), and pagers read the same as in
   [multimon-ng](https://github.com/EliasOenal/multimon-ng) on signals we made. Neither has met a real mast yet.
 * 4G, Z-Wave, privacy tones, wireless microphones and jammers are only tested on imitations made by our own tests.
+* Badges are only tested on the answers in their maker's data sheets.
 * Building controls and 34 kinds of remotes and sensors read the same as in [rtl_433](https://github.com/merbanan/rtl_433), on signals
   we made and not yet on real ones. Any other remote or sensor is known by the shape of its signal only, and the app says so.
 
@@ -91,18 +95,20 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 214 |
 | `Jammers.kt` | GPS and alarm jammers | 34 |
 | `Masts.kt` | 5G, 4G, 2G and TETRA | 354 |
+| `Badges.kt` | what a badge tells a reader | 85 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 290 |
 
 `android/app/src/main/kotlin/detector/app`, the app:
 
 | File | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 185 |
-| `Source.kt` | what the tabs share | 90 |
+| `Screen.kt` | everything you see | 187 |
+| `Source.kt` | what the tabs share | 93 |
 | `RadioSource.kt` | the dongle, over USB | 177 |
 | `WifiSource.kt` | Wi-Fi | 113 |
 | `BluetoothSource.kt` | Bluetooth | 87 |
-| **Total** | | **3,521** |
+| `NfcSource.kt` | NFC | 69 |
+| **Total** | | **3,680** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

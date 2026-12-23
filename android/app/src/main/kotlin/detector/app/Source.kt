@@ -2,6 +2,7 @@ package detector.app
 
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -28,13 +29,14 @@ abstract class Source(protected val context: Context, val name: String, val icon
     protected set
   var unfolded by mutableStateOf(emptySet<String>())
     protected set
-  @Volatile protected var isOnScreen = false
+  @Volatile protected var activity: Activity? = null  // Only while this is the tab on the screen
     private set
+  protected val isOnScreen get() = activity != null
   private val worker = Executors.newSingleThreadExecutor()
   private val location = context.getSystemService(LocationManager::class.java)
 
-  fun start() {
-    isOnScreen = true
+  fun start(activity: Activity) {
+    this.activity = activity
     worker.execute {
       while (isOnScreen) {
         listen()
@@ -45,7 +47,7 @@ abstract class Source(protected val context: Context, val name: String, val icon
   }
 
   fun stop() {
-    isOnScreen = false
+    activity = null
   }
 
   protected abstract fun listen()  // Called every second
@@ -67,7 +69,8 @@ abstract class Source(protected val context: Context, val name: String, val icon
       permissions.any { context.checkSelfPermission(it) != PERMISSION_GRANTED } ->
         Triple("$name needs your permission", "Allow", Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
       !isOn -> Triple("$name is off", "Turn on", Intent(settings))
-      !location.isLocationEnabled -> Triple("Android needs location on for this", "Turn on", Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+      ACCESS_FINE_LOCATION in permissions && !location.isLocationEnabled ->
+        Triple("Android needs location on for this", "Turn on", Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
       else -> return true
     }
     status = problem

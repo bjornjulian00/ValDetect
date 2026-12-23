@@ -40,7 +40,9 @@ class ScreenTest {
   private val wifi = Pretend(context, "Wi-Fi", R.drawable.wifi, "dBm", "9 access points, a scan every 31 s")
   private val bluetooth = Pretend(context, "Bluetooth", R.drawable.bluetooth, "dBm", "Passive, 9 devices", "Go active")
 
-  private fun draw(name: String, tab: Int) = captureRoboImage("build/pictures/$name.png") { Screen(listOf(radio, wifi, bluetooth), tab) }
+  private val nfc = Pretend(context, "NFC", R.drawable.contactless, "", "Hold a badge against the phone")
+
+  private fun draw(name: String, tab: Int) = captureRoboImage("build/pictures/$name.png") { Screen(listOf(radio, wifi, bluetooth, nfc), tab) }
 
   @Test
   fun radio() {
@@ -81,6 +83,17 @@ class ScreenTest {
   }
 
   @Test
+  fun nfc() {
+    nfc.hear("MIFARE Classic 1K", "MIFARE Classic 1K", "Number 5A3C91E7", 0, "Can be copied" to "Yes", "Encryption" to "Crypto1 (broken)",
+      "Number" to "Permanent", "Standard" to "ISO 14443-A")
+    nfc.hear("MIFARE DESFire EV2", "MIFARE DESFire EV2", "Number 04612A9A7B5C80", 0)
+    nfc.hear("MIFARE DESFire EV2", "MIFARE DESFire EV2", "Number 0461B0125D5C80", 0)
+    nfc.hear("HID Seos", "HID Seos", "Randomized number", 0)
+    nfc.toggle("MIFARE Classic 1K")
+    draw("nfc", 3)
+  }
+
+  @Test
   @Config(qualifiers = "w411dp-h891dp-notnight-xxhdpi")
   fun off() {
     captureRoboImage("build/pictures/off.png") { Screen(listOf(Pretend(context, "Wi-Fi", R.drawable.wifi, "dBm", "Wi-Fi is off", "Turn on"))) }
@@ -98,7 +111,7 @@ class ScreenTest {
   @Test
   fun asksForNoMoreThanItNeeds() {
     val asked = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions!!
-    val needed = listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_WIFI_STATE", "CHANGE_WIFI_STATE", "BLUETOOTH_SCAN")
+    val needed = listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_WIFI_STATE", "CHANGE_WIFI_STATE", "BLUETOOTH_SCAN", "NFC")
     assertEquals(needed.map { "android.permission.$it" }, asked.filter { it.startsWith("android.") })
   }
 }

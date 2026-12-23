@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -36,7 +37,7 @@ const val LOUDEST = -20
 // Holds the radios, so that they and what they found outlive the screen.
 class App : Application() {
   private val makers = Makers(this)
-  val sources by lazy { listOf(RadioSource(this), WifiSource(this, makers), BluetoothSource(this, makers)) }
+  val sources by lazy { listOf(RadioSource(this), WifiSource(this, makers), BluetoothSource(this, makers), NfcSource(this)) }
 }
 
 class MainActivity : ComponentActivity() {
@@ -57,9 +58,10 @@ fun Screen(sources: List<Source>, first: Int = 0) {
   val source = sources[tab]
   val bar = key(tab) { TopAppBarDefaults.exitUntilCollapsedScrollBehavior() }
   val context = LocalContext.current
+  val activity = LocalActivity.current ?: return
 
   LifecycleStartEffect(source) {
-    source.start()
+    source.start(activity)
     onStopOrDispose { source.stop() }
   }
 
@@ -144,19 +146,19 @@ private fun DeviceRow(device: Device, unit: String, isAlone: Boolean, isOpen: Bo
   }
   SegmentedListItem(selected = isOpen, onClick = onClick, shapes = shapes, colors = cardColors(),
     supportingContent = subtitle?.let { { Text(it) } },
-    trailingContent = { Text("${device.latest.level} $unit") }) { Text(title) }
+    trailingContent = { if (unit != "") Text("${device.latest.level} $unit") }) { Text(title) }
 }
 
 @Composable
 private fun Details(device: Device, unit: String, now: Long, onPlay: (Station) -> Unit, shapes: ListItemShapes) {
-  val facts = device.facts + mapOf(
-    "Best signal" to "${device.best} $unit",
+  val strength = if (unit != "") mapOf("Best signal" to "${device.best} $unit") else emptyMap()
+  val facts = device.facts + strength + mapOf(
     "Heard" to "${device.times} times",
     "First heard" to ago(now - device.firstHeard),
     "Last heard" to ago(now - device.lastHeard))
   SegmentedListItem(shapes, colors = cardColors()) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Levels(device.levels)
+      if (unit != "") Levels(device.levels)
       device.latest.station?.let { Button({ onPlay(it) }, Modifier.fillMaxWidth()) { Text("Listen") } }
       for ((label, value) in facts) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
