@@ -36,6 +36,9 @@ which are broadcasts and not devices.
 ## What the phone finds
 
 * Wi-Fi: networks and their access points, with maker, channel and security. Android does not show which devices are connected.
+* Bluetooth: trackers, smart glasses, drones, headphones, phones, computers and beacons, from what they broadcast. It never
+  connects or pairs, but like any scan it asks devices for their name. "Known affected model" is a match with the
+  [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test.
 
 ## Install
 
@@ -81,6 +84,7 @@ There is no test on a phone or with a real dongle yet.
 | `Airband.kt` | airband | 43 |
 | `Aircraft.kt` | aircraft | 90 |
 | `Ships.kt` | ships | 112 |
+| `Bluetooth.kt` | what Bluetooth devices say about themselves | 360 |
 
 `android/app/src/main/kotlin/detector/app`, the app:
 
@@ -92,6 +96,7 @@ There is no test on a phone or with a real dongle yet.
 | `RadioSource.kt` | the dongle | 112 |
 | `AndroidUsb.kt` | USB | 96 |
 | `WifiSource.kt` | Wi-Fi | 124 |
+| `BluetoothSource.kt` | Bluetooth | 111 |
 | `Beacon.kt` | what an access point says about itself | 52 |
 | `Makers.kt` | who made an address | 16 |
 
