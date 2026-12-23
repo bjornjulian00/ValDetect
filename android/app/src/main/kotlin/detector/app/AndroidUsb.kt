@@ -62,7 +62,7 @@ class AndroidUsb(device: UsbDevice, private val connection: UsbDeviceConnection)
   override fun stopStream() {
     current = null
     for (request in requests) request.cancel()
-    while (waiting > 0) wait()
+    while (waiting > 0) finished()
   }
 
   fun close() {
@@ -79,12 +79,12 @@ class AndroidUsb(device: UsbDevice, private val connection: UsbDeviceConnection)
   }
 
   private fun nextFilled(): UsbRequest {
-    val request = wait()
+    val request = finished()
     (request.clientData as ByteBuffer).flip()
     return request
   }
 
-  private fun wait(): UsbRequest {
+  private fun finished(): UsbRequest {
     try {
       val request = connection.requestWait(STREAM_TIMEOUT) ?: throw DongleLost()
       waiting = waiting - 1

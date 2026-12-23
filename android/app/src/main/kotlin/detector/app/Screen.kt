@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,12 +56,15 @@ fun Screen(sources: List<Source>) {
   var opened by remember { mutableStateOf("") }
   var devices by remember { mutableStateOf(emptyList<Device>()) }
   var status by remember { mutableStateOf("") }
+  var locked by remember(tab) { mutableStateOf(sources[tab].lockedTo) }
+  var now by remember { mutableLongStateOf(clock()) }
   val source = sources[tab]
 
   LaunchedEffect(tab) {
     while (true) {
       devices = source.devices.all()
       status = source.status
+      now = clock()
       delay(REFRESH_MILLIS)
     }
   }
@@ -71,8 +75,11 @@ fun Screen(sources: List<Source>) {
     Tabs(sources.map { it.name }, tab) { tab = it }
     LazyColumn(Modifier.fillMaxSize().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       items(source.groups, { it }) { group ->
-        Group(group, devices.filter { it.group == group }, source.lockedTo == group, opened,
-          onLock = { source.lockedTo = if (source.lockedTo == group) "" else group },
+        Group(group, devices.filter { it.group == group }, group == locked, opened, now,
+          onLock = {
+            locked = if (locked == group) "" else group
+            source.lockedTo = locked
+          },
           onOpen = { key -> opened = if (opened == key) "" else key })
       }
     }
@@ -92,7 +99,7 @@ fun Tabs(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-fun Group(name: String, devices: List<Device>, locked: Boolean, opened: String, onLock: () -> Unit, onOpen: (String) -> Unit) {
+fun Group(name: String, devices: List<Device>, locked: Boolean, opened: String, now: Long, onLock: () -> Unit, onOpen: (String) -> Unit) {
   Column(Modifier.fillMaxWidth().clip(CORNERS).background(CARD).border(2.dp, if (locked) ACCENT else LINE, CORNERS)) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onLock).padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
       Words(name, 20.sp, modifier = Modifier.weight(1f))
@@ -101,13 +108,13 @@ fun Group(name: String, devices: List<Device>, locked: Boolean, opened: String, 
     }
     for (device in devices.sortedByDescending { it.best }) {
       Box(Modifier.fillMaxWidth().height(2.dp).background(LINE))
-      DeviceRow(device, opened == name + device.key) { onOpen(name + device.key) }
+      DeviceRow(device, opened == name + device.key, now) { onOpen(name + device.key) }
     }
   }
 }
 
 @Composable
-fun DeviceRow(device: Device, open: Boolean, onClick: () -> Unit) {
+fun DeviceRow(device: Device, open: Boolean, now: Long, onClick: () -> Unit) {
   Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 12.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
@@ -122,8 +129,8 @@ fun DeviceRow(device: Device, open: Boolean, onClick: () -> Unit) {
     Fact("Best", "${device.best} dB")
     Fact("Worst", "${device.worst} dB")
     Fact("Heard", "${device.times} times")
-    Fact("First", ago(device.firstHeard))
-    Fact("Last", ago(device.lastHeard))
+    Fact("First", ago(now - device.firstHeard))
+    Fact("Last", ago(now - device.lastHeard))
   }
 }
 
@@ -148,8 +155,8 @@ fun Words(text: String, size: TextUnit, color: Color = TEXT, modifier: Modifier 
   Text(text, modifier, color, fontSize = size, fontWeight = weight, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
-fun ago(time: Long): String {
-  val seconds = (clock() - time) / 1000
+fun ago(millis: Long): String {
+  val seconds = millis / 1000
   if (seconds < 60) return "${seconds}s ago"
   return "${seconds / 60}m ${seconds % 60}s ago"
 }
