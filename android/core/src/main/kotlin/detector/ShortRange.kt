@@ -1,31 +1,48 @@
 package detector
 
+import java.util.Locale
 import kotlin.math.*
 
-// Things in and around the house on the free bands at 433 and 868 MHz: meters, smart homes and LoRa.
+// Things in and around the building on the free bands at 433 and 868 MHz: meters, building controls and LoRa.
 
 const val SURE_ENOUGH = 0.8  // How closely an opening has to match, out of 1. The check sum decides the rest
 
-// A channel where every message opens with the same bits.
-private class Messages(private val capture: Capture, hz: Int, width: Double, shrink: Int, bitRate: Double, private val opening: String) {
-  private val wave = capture.channel(hz, width, shrink)
-  private val spacing = wave.rate / bitRate
-  private val sound = averaged(frequencyOf(wave), spacing.toInt())
+const val HEARD = 4.0        // Times louder than the quiet
+const val HEARD_GAP = 4      // Blocks of quiet that end a burst
 
-  fun find(read: (Int) -> Sighting?): List<Sighting> {
-    val length = (opening.length * spacing).toInt()
-    return messagesIn(sound.size - length, length) { if (abs(likeness(sound, it, spacing, opening)) > SURE_ENOUGH) read(it) else null }
+// Where a message opened the right way, to read on from.
+private class Start(private val sound: FloatArray, private val place: Int, private val spacing: Double, private val opening: String,
+  val hz: Int, val level: Int) {
+  fun bits(count: Int) = bitsAfter(sound, place, spacing, opening, count)
+
+  fun bytes(count: Int) = bits(8 * count)?.let { bytesOf(it) }
+
+  // Bytes the way they go over a wire: a 0, the bits from the lowest up, and a 1.
+  fun wiredBytes(count: Int): List<Int>? {
+    val parts = bits(10 * count)?.toList()?.chunked(10) ?: return null
+    return if (parts.any { it[0] == 1 || it[9] == 0 }) null else parts.map { part -> (1..8).sumOf { part[it] shl (it - 1) } }
   }
-
-  fun bitsAt(start: Int, count: Int) = bitsAfter(sound, start, spacing, opening, count)
-
-  fun bytesAt(start: Int, count: Int) = bitsAt(start, 8 * count)?.let { bytesOf(it) }
-
-  fun levelAt(start: Int) = capture.level(loudestPower(wave.part(start, start + 100)))
 }
 
-const val METER_HZ = 868_950_000
-const val METER_START = "0101010000111101"
+// A way of sending: where, how fast, how wide, and what every message opens with.
+private class Way(private val hz: Int, private val bitRate: Double, private val width: Double, private val opening: String,
+  private val isSwitching: Boolean = false) {
+  fun messagesIn(capture: Capture, read: (Start) -> Sighting?): List<Sighting> {
+    val found = capture.burstsAt(hz, width, HEARD, HEARD_GAP).flatMap { burst ->
+      val wave = capture.cut(burst, width, 2 * width)
+      val spacing = wave.rate / bitRate
+      val sound = averaged(if (isSwitching) strengthOf(wave) else frequencyOf(wave), spacing.toInt())
+      val length = (opening.length * spacing).toInt()
+      messagesIn(sound.size - length, length) { start ->
+        val isStart = abs(likeness(sound, start, spacing, opening)) > SURE_ENOUGH
+        if (isStart) read(Start(sound, start, spacing, opening, hz, capture.level(burst.power))) else null
+      }
+    }
+    return found.distinctBy { it.key }
+  }
+}
+
+private val meter = Way(868_950_000, 100_000.0, 260_000.0, "0101010000111101")
 
 val THREE_OF_SIX = listOf("010110", "001101", "001110", "001011", "011100", "011001", "011010", "010011", "101100", "100101",
   "100110", "100011", "110100", "110001", "110010", "101001").map { it.toInt(2) }
@@ -35,28 +52,27 @@ val METER_KINDS = mapOf(0x02 to "Electricity meter", 0x03 to "Gas meter", 0x04 t
   0x0d to "Heating and cooling meter", 0x16 to "Cold water meter", 0x1a to "Smoke detector", 0x1b to "Room sensor",
   0x31 to "Gateway", 0x36 to "Repeater", 0x37 to "Repeater")
 
+private fun isWhole(bytes: List<Int>, count: Int): Boolean {
+  return remainder(bitsOf(bytes), 0, 8 * count, 0x3d65, 16, 0) xor 0xffff == bytes[count] * 256 + bytes[count + 1]
+}
+
 // Water, heat, gas and power meters (Wireless M-Bus, EN 13757-4, modes T and C). The reading is usually encrypted, but the
 // maker, serial number and kind are not.
 class Meters(override val group: String) : Detector {
-  override fun detect(capture: Capture): List<Sighting> {
-    val messages = Messages(capture, METER_HZ, 260_000.0, (capture.wave.rate / 500_000).toInt(), 100_000.0, METER_START)
-    return messages.find { start -> headerAt(start, messages)?.let { sightingFrom(it, messages.levelAt(start)) } }.distinctBy { it.key }
+  override fun detect(capture: Capture) = meter.messagesIn(capture) { start ->
+    headerFrom(start)?.let { sightingFrom(it, start.level) }
   }
 
-  private fun headerAt(start: Int, messages: Messages): List<Int>? {
-    val (first, second, length) = messages.bytesAt(start, 3) ?: return null
-    if (first == 0x54 && second == 0xcd) return messages.bytesAt(start, 14)?.drop(2)?.takeIf { isWhole(it, 10) }
+  private fun headerFrom(start: Start): List<Int>? {
+    val (first, second, length) = start.bytes(3) ?: return null
+    if (first == 0x54 && second == 0xcd) return start.bytes(14)?.drop(2)?.takeIf { isWhole(it, 10) }
     if (first == 0x54 && second == 0x3d) {  // One check sum at the end instead of one after the header
-      return if (length in 12..127) messages.bytesAt(start, 3 + length)?.drop(2)?.takeIf { isWhole(it, length - 1) } else null
+      return if (length in 12..127) start.bytes(3 + length)?.drop(2)?.takeIf { isWhole(it, length - 1) } else null
     }
-    val bits = messages.bitsAt(start, 144) ?: return null  // The older mode sends every four bits as six
+    val bits = start.bits(144) ?: return null  // The older mode sends every four bits as six
     val halves = List(24) { THREE_OF_SIX.indexOf(numberFrom(bits, 6 * it, 6)) }
     if (-1 in halves) return null
     return halves.chunked(2) { (high, low) -> high * 16 + low }.takeIf { isWhole(it, 10) }
-  }
-
-  private fun isWhole(bytes: List<Int>, count: Int): Boolean {
-    return remainder(bitsOf(bytes), 0, 8 * count, 0x3d65, 16, 0) xor 0xffff == bytes[count] * 256 + bytes[count + 1]
   }
 
   private fun sightingFrom(header: List<Int>, level: Int): Sighting {
@@ -68,34 +84,114 @@ class Meters(override val group: String) : Detector {
   }
 }
 
-const val HOME_START = "01010101010101010101010111110000"
+private const val Z_WAVE_START = "01010101010101010101010111110000"
+private val zWave = Way(868_400_000, 40_000.0, 110_000.0, Z_WAVE_START)
+private val fastZWave = Way(869_850_000, 100_000.0, 180_000.0, Z_WAVE_START)
+private val enOcean = Way(868_300_000, 125_000.0, 280_000.0, "101010101001", isSwitching = true)
+private val knx = Way(868_300_000, 32_768.0, 180_000.0, "111000100101101001")
+private val evohome = Way(868_300_000, 38_400.0, 160_000.0, "010101010101111111110000000001")
+private val ioHome = listOf(868_250_000, 868_950_000, 869_850_000).map { Way(it, 38_400.0, 100_000.0, "010101111111110110011001") }
 
-class HomeRate(val hz: Int, val bits: Double, val width: Double, val hasLongCheck: Boolean)
+private val ENOCEAN_KINDS = mapOf(0xf6 to "switch", 0xd5 to "contact", 0xa5 to "sensor", 0xd2 to "controller")
+private val ENOCEAN_BUTTONS = listOf("A on", "A off", "B on", "B off")
+private val EVOHOME_KINDS = mapOf(1 to "controller", 2 to "floor heating", 3 to "thermostat", 4 to "radiator valve", 7 to "hot water sensor",
+  10 to "boiler bridge", 12 to "thermostat", 13 to "relay", 18 to "gateway", 22 to "thermostat", 30 to "gateway", 32 to "ventilation",
+  34 to "thermostat")
 
-val HOME_RATES = listOf(HomeRate(868_400_000, 40_000.0, 110_000.0, false), HomeRate(869_850_000, 100_000.0, 180_000.0, true))
-
-// Z-Wave locks, sockets and sensors (ITU-T G.9959, rates R2 and R3). Every message names its home and its sender.
-class SmartHome(override val group: String) : Detector {
-  override fun detect(capture: Capture) = HOME_RATES.flatMap { sightingsAt(it, capture) }.distinctBy { it.key }
-
-  private fun sightingsAt(rate: HomeRate, capture: Capture): List<Sighting> {
-    val messages = Messages(capture, rate.hz, rate.width, 5, rate.bits, HOME_START)
-    return messages.find { start -> messageAt(start, messages, rate)?.let { sightingFrom(it, rate, messages.levelAt(start)) } }
+// Locks, light switches, blinds and heating. Every maker has a way of its own, but nearly all say in the open who is talking.
+class BuildingControls(override val group: String) : Detector {
+  override fun detect(capture: Capture): List<Sighting> {
+    return zWave.messagesIn(capture) { zWaveFrom(it, 1) } + fastZWave.messagesIn(capture) { zWaveFrom(it, 2) } +
+      enOcean.messagesIn(capture, ::enOceanFrom) + knx.messagesIn(capture, ::knxFrom) + evohome.messagesIn(capture, ::evohomeFrom) +
+      ioHome.flatMap { it.messagesIn(capture, ::ioHomeFrom) }
   }
 
-  private fun messageAt(start: Int, messages: Messages, rate: HomeRate): List<Int>? {
-    val length = messages.bytesAt(start, 8)?.last()
-    if (length == null || length !in 10..170) return null
-    val message = messages.bytesAt(start, length) ?: return null
-    val left = if (rate.hasLongCheck) remainder(bitsOf(message), 0, 8 * length, 0x1021, 16, 0x1d0f) else message.fold(0xff, Int::xor)
-    return message.takeIf { left == 0 }
-  }
-
-  private fun sightingFrom(message: List<Int>, rate: HomeRate, level: Int): Sighting {
+  // Locks, sockets and sensors (ITU-T G.9959, rates R2 and R3). The fast rate has one byte more in its header and its check sum.
+  private fun zWaveFrom(start: Start, checkBytes: Int): Sighting? {
+    val length = start.bytes(8)?.last()?.takeIf { it in 8 + 2 * checkBytes..170 } ?: return null
+    val message = start.bytes(length) ?: return null
+    val left = if (checkBytes == 1) message.fold(0xff, Int::xor) else remainder(bitsOf(message), 0, 8 * length, 0x1021, 16, 0x1d0f)
+    if (left != 0) return null
     val home = hex(message.take(4))
-    val to = message[if (rate.hasLongCheck) 9 else 8]
-    return Sighting(home + message[4], "Z-Wave node ${message[4]}", "Home $home", level,
-      mapOf("Recipient" to if (to == 0xff) "Broadcast" else "Node $to", "Frequency" to megahertz(rate.hz)))
+    val (to, command) = message.drop(7 + checkBytes)
+    val hasCommand = message[5] % 16 == 1 && length > 8 + 2 * checkBytes
+    val encryption = mapOf(0x98 to "S0", 0x9f to "S2")[command] ?: "None"
+    return Sighting(home + message[4], "Z-Wave node ${message[4]}", "Home $home", start.level, mapOf(
+      "Recipient" to if (to == 0xff) "Broadcast" else "Node $to",
+      "Encryption" to if (hasCommand) encryption else null,
+      "Frequency" to megahertz(start.hz)))
+  }
+
+  // Switches and sensors that live off light or the push of a finger (ISO/IEC 14543-3-10).
+  private fun enOceanFrom(start: Start): Sighting? {
+    val bytes = (8..24).firstNotNullOfOrNull { count -> start.bits(12 * count)?.let { enOceanBytesOf(it) } } ?: return null
+    val status = bytes[bytes.size - 2]
+    val isWhole = if (status < 0x80) isSum(bytes) else remainder(bitsOf(bytes), 0, 8 * bytes.size, 0x07, 8, 0) == 0
+    if (!isWhole) return null
+    val (kind, data) = bytes
+    val number = hex(bytes.takeLast(6).take(4))
+    return Sighting(number, "EnOcean ${ENOCEAN_KINDS[kind] ?: "device"}", "Number $number", start.level, mapOf(
+      "Button" to if (kind == 0xf6 && status == 0x30) ENOCEAN_BUTTONS.getOrNull(data shr 5) else null,
+      "State" to if (kind != 0xd5) null else if (data % 2 == 1) "Closed" else "Open",
+      "Encryption" to if (kind in 0x30..0x35) "AES" else "None"))
+  }
+
+  // After the sixth and the third lowest bit of every byte comes its opposite, and at the end 01 as long as another byte follows.
+  private fun enOceanBytesOf(bits: IntArray): List<Int>? {
+    val parts = bits.toList().chunked(12)
+    val isRight = parts.all { it[2] != it[3] && it[6] != it[7] && it[10] != it[11] } && parts.indexOfFirst { it[10] == 1 } == parts.size - 1
+    return if (isRight) bytesOf(parts.flatMap { it.slice(listOf(0, 1, 2, 4, 5, 6, 8, 9)) }.toIntArray()) else null
+  }
+
+  // The standard of larger buildings. It is sent like a meter: the first block says who it is from, the second one what for.
+  private fun knxFrom(start: Start): Sighting? {
+    fun bytes(count: Int) = start.bits(16 * count)?.let { Halves.MANCHESTER.bitsFrom(it, 0) }?.let { bytesOf(it) }
+    val first = bytes(12)?.takeIf { it[0] in 17..80 && it[1] == 0x44 && it[2] == 0xff && isWhole(it, 10) } ?: return null
+    val length = minOf(16, first[0] - 9)
+    val second = bytes(14 + length)?.drop(12)?.takeIf { isWhole(it, length) } ?: return null
+    fun address(at: Int) = "${second[at] shr 4}.${second[at] % 16}.${second[at + 1]}"
+    val isToGroup = second[5] >= 0x80
+    val number = hex(first.subList(4, 10))
+    return Sighting(number + address(1), "KNX device", "Address ${address(1)}", start.level, mapOf(
+      "Recipient" to if (isToGroup) "Group ${second[3] shr 3}/${second[3] % 8}/${second[4]}" else "Address ${address(3)}",
+      (if (second[5] % 2 == 1) "Domain" else "Serial number") to number,
+      "Battery" to if (first[3] and 2 == 0) "Low" else "Good",
+      "Encryption" to if ((second[6] and 3) * 256 + second[7] == 0x3f1) "Data Secure" else "None"))
+  }
+
+  // Heating by Honeywell Home, and ventilation of a few makers.
+  private fun evohomeFrom(start: Start): Sighting? {
+    val wired = (22..128 step 2).firstNotNullOfOrNull { count -> start.wiredBytes(count)?.takeIf { it.last() == 0x35 } } ?: return null
+    val bytes = Halves.MANCHESTER.bitsFrom(bitsOf(wired.drop(3).dropLast(1)), 0)?.let { bytesOf(flipped(it)) } ?: return null
+    if (bytes.sum() % 256 != 0) return null
+    val kind = bytes[1] shr 2
+    val number = "%02d:%06d".format(kind, (bytes[1] % 4) * 65_536 + bytes[2] * 256 + bytes[3])
+    val rest = bytes.drop(1 + 3 * listOf(3, 1, 2, 2)[bytes[0] / 4 % 4] + Integer.bitCount(bytes[0] % 4)).dropLast(1)
+    if (rest.size < 4) return null
+    val command = rest[0] * 256 + rest[1]
+    val rooms = rest.drop(3).chunked(3).filter { it.size == 3 }.map { signed(it[1] * 256 + it[2], 16) / 100.0 }.filter { it in -50.0..100.0 }
+    val degrees = rooms.joinToString { "%.1f °C".format(Locale.ROOT, it) }
+    return Sighting(number, "Evohome ${EVOHOME_KINDS[kind] ?: "device"}", number, start.level, mapOf(
+      "Temperature" to if (command == 0x30c9) degrees else null,
+      "Set to" to if (command == 0x2309) degrees else null,
+      "Window" to if (command != 0x12b0 || rest.size < 5) null else if (rest[4] == 0) "Closed" else "Open",
+      "Encryption" to "None"))
+  }
+
+  // Blinds, windows and awnings by Somfy, Velux and others.
+  private fun ioHomeFrom(start: Start): Sighting? {
+    val first = start.wiredBytes(1)?.single() ?: return null
+    val bytes = start.wiredBytes(3 + first % 32)?.takeIf { it.size > 10 } ?: return null
+    if (remainder(bitsOf(bytes.map { Integer.reverse(it) ushr 24 }), 0, 8 * bytes.size, 0x1021, 16, 0) != 0) return null
+    val isOneWay = first and 0x20 != 0
+    val position = if (isOneWay && bytes[8] == 0 && bytes.size > 14) bytes[11] * 256 + bytes[12] else null
+    val number = hex(bytes.subList(5, 8))
+    return Sighting(number, if (isOneWay) "io-homecontrol remote" else "io-homecontrol device", "Number $number", start.level, mapOf(
+      "Recipient" to hex(bytes.subList(2, 5)),
+      "Command" to if (position == 0xd200) "Stop" else position?.takeIf { it <= 0xc800 }?.let { "Move to ${it / 512}%" },
+      "Encryption" to if (isOneWay) "None, but signed" else null,
+      "Made by" to "Somfy, Velux and others",
+      "Frequency" to megahertz(start.hz)))
   }
 }
 

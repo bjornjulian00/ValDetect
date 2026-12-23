@@ -1,5 +1,6 @@
 package detector
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.*
 
 // Radio samples come in pairs, i and q. The rate is pairs a second.
@@ -9,12 +10,37 @@ class Wave(val i: FloatArray, val q: FloatArray, val rate: Double) {
   fun part(from: Int, until: Int) = Wave(i.copyOfRange(from, until), q.copyOfRange(from, until), rate)
 }
 
+const val BLOCK = 1_024     // Samples, half a millisecond at two million a second
+const val BURST_MARGIN = 3  // Blocks of quiet to keep on both sides, as a message can end in silence
+
+// A stretch in which a channel is loud, in blocks.
+class Burst(val hz: Int, val start: Int, val end: Int, val power: Double)
+
 class Capture(val wave: Wave, val hz: Int, private val gain: Int) {
+  private val blocks by lazy { List(wave.size / BLOCK) { spectrumOf(wave.part(it * BLOCK, (it + 1) * BLOCK), BLOCK) } }
+
   fun offsetOf(target: Int) = (target - hz).toDouble()
 
   fun covers(target: Int) = abs(offsetOf(target)) < wave.rate * 0.45
 
   fun channel(target: Int, width: Double, shrink: Int) = channel(wave, offsetOf(target), width, shrink)
+
+  // Where a channel gets so many times louder than when it is quiet. A gap of only a few blocks does not end a burst.
+  fun burstsAt(target: Int, width: Double, times: Double, gap: Int): List<Burst> {
+    val powers = blocks.map { it.powerAt(offsetOf(target), width) }
+    val loud = times * powers.sorted().getOrElse(powers.size / 4) { 0.0 }
+    val runs = ArrayList<IntRange>()
+    for (block in powers.indices.filter { powers[it] > loud }) {
+      val isSame = runs.isNotEmpty() && block - runs.last().last <= gap
+      runs.add(if (isSame) runs.removeLast().first..block else block..block)
+    }
+    return runs.map { run -> Burst(target, run.first, run.last + 1, run.maxOf { powers[it] }) }
+  }
+
+  fun cut(burst: Burst, width: Double, rate: Double): Wave {
+    val part = wave.part(maxOf(0, burst.start - BURST_MARGIN) * BLOCK, minOf(wave.size, (burst.end + BURST_MARGIN) * BLOCK))
+    return channel(part, offsetOf(burst.hz), width, (wave.rate / rate).toInt())
+  }
 
   // Our own gain is taken back off, so levels on different bands compare.
   fun level(power: Double) = decibels(power) - gain / 10
@@ -31,6 +57,7 @@ fun captureFrom(bytes: ByteArray, hz: Int, rate: Int, gain: Int): Capture {
 fun decibels(power: Double) = (10 * log10(power + 1e-12)).roundToInt()
 
 class Fourier(private val size: Int) {
+  val window = FloatArray(size) { (0.5 - 0.5 * cos(2 * PI * it / size)).toFloat() }
   private val cosines = FloatArray(size / 2) { cos(2 * PI * it / size).toFloat() }
   private val sines = FloatArray(size / 2) { sin(2 * PI * it / size).toFloat() }
 
@@ -87,9 +114,11 @@ class Spectrum(private val power: FloatArray, val binHz: Double) {
   }
 }
 
+private val fouriers = ConcurrentHashMap<Int, Fourier>()
+
 fun spectrumOf(wave: Wave, size: Int): Spectrum {
-  val fourier = Fourier(size)
-  val window = FloatArray(size) { (0.5 - 0.5 * cos(2 * PI * it / size)).toFloat() }
+  val fourier = fouriers.computeIfAbsent(size, ::Fourier)
+  val window = fourier.window
   val blocks = wave.size / size
   val scale = window.sumOf { (it * it).toDouble() } * size * blocks
   val power = FloatArray(size)

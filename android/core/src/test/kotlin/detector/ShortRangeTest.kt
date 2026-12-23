@@ -30,10 +30,36 @@ class ShortRangeTest {
     air.add(fsk(bitsOf(start + short + short.fold(0xff) { a, b -> a xor b } + 0), 10, 20_000.0, 400_000.0), 868_405_000, -30.0, 0.02)
     val upsideDown = fsk(bitsOf(start + long + (check shr 8) + (check and 0xff) + 0), 4, -29_000.0, 400_000.0)
     air.add(upsideDown, 869_850_000, -30.0, 0.05)
-    val found = SmartHome("Z-Wave").detect(air.capture())
+    val found = BuildingControls("Controls").detect(air.capture())
     assertEquals(listOf("Z-Wave node 5", "Z-Wave node 7"), found.map { it.name })
     assertEquals(listOf("Home C0FFEE01", "Home C0FFEE01"), found.map { it.where })
     assertEquals(listOf("Node 1", "Broadcast"), found.map { it.facts["Recipient"] })
+    assertEquals(listOf("None", "None"), found.map { it.facts["Encryption"] })
+  }
+
+  private fun checkControl(expected: List<String>, wave: Wave, hz: Int = 868_300_000) {
+    val air = Air(868_950_000, 2_000_000, 0.1)
+    air.add(wave, hz + 5_000, -30.0, 0.04)
+    val found = BuildingControls("Controls").detect(air.capture()).single()
+    assertEquals(expected, listOf(found.name, found.where) + found.facts.filterKeys { it !in listOf("Frequency", "Made by") }.map { "${it.key} ${it.value}" })
+  }
+
+  // rtl_433 reads the same from all of these, apart from the button.
+  @Test
+  fun readsBuildingControls() {
+    fun switching(steps: String) = Wave(FloatArray(8 * steps.length) { (steps[it / 8] - '0').toFloat() }, FloatArray(8 * steps.length), 1e6)
+    fun wired(hex: String) = fsk(bitsOf(hex.chunked(2).joinToString("") { "0" + bits(it).reversed() + "1" } + "11"), 8, 30_000.0, 8 * 38_400.0)
+    checkControl(listOf("EnOcean switch", "Number 0029C8A3", "Button A on", "Encryption None"), switching(
+      "01010101011000010101011011100110111011101110111011011010101000101010111001011110001011010110111000101010010100"))
+    checkControl(listOf("EnOcean contact", "Number 01A2B3C4", "State Closed", "Encryption None"), switching(
+      "01010101011000100101101011101010101011101110101001011110011001010110001000101101111001101110111011101101010100"))
+    val knx = "01".repeat(24) + "000111011010010110" + written(bits("1144ff0300c50102030420ee0011050a03e1008125d9"), "10", "01") + "0101"
+    checkControl(listOf("KNX device", "Address 1.1.5", "Recipient Group 1/2/3", "Domain 00C501020304", "Battery Good", "Encryption None"),
+      fsk(bitsOf(knx), 8, 60_000.0, 8 * 32_768.0))
+    checkControl(listOf("Evohome controller", "01:145038", "Temperature 20.5 °C, 19.1 °C", "Encryption None"),
+      wired("5555555555ff00335553a96aaa96a5966a56aa96a5966a56a5aa5a69aa96aaaaaa6aaaa6aaa9aa95956a5a653555"))
+    checkControl(listOf("io-homecontrol remote", "Number DACDEA", "Recipient 00003F", "Command Move to 100%", "Encryption None, but signed"),
+      wired("555555555555ff33f62000003fdacdea000161c80000000bbd8aa3a9732e1026d2"), 868_950_000)
   }
 
   // Eight opening sweeps, the two for the sync word, and some data. Four samples for each one LoRa needs.

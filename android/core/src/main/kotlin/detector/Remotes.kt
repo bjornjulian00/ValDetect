@@ -5,23 +5,20 @@ import kotlin.math.*
 // Remotes, alarm sensors, thermometers and tyre sensors: short bursts on the free bands at 433 and 868 MHz. Formats.kt knows
 // what they send. What it does not know is told apart by the shape of its signal.
 
-const val BURST_RATE = 250_000
+const val BURST_RATE = 250_000.0
 const val BURST_WIDTH = 220_000.0  // Wide enough for both tones of any FSK sensor
 const val BURST_STEP = 50_000
-const val BURST_BLOCK = 1_024      // Half a millisecond
 const val BURST_LOUD = 15.0        // Times louder than the quiet
 const val BURST_GAP = 40           // Blocks of quiet that end a burst
-const val BURST_SHORTEST = 6       // Blocks
-const val BURST_MARGIN = 3         // Blocks, as a message can end in silence
+const val BURST_SHORTEST = 7       // Blocks
 const val GHOST = 10.0             // Times weaker than the signal it comes from
 const val CLIMB_SAMPLES = 50       // A fifth of a millisecond
 const val CLIMB_HZ = 1_500
 val PULSE_MICROS = 100..3_000      // Shorter is noise or speech, longer is a bare carrier
 
-private class Burst(val hz: Int, val start: Int, val end: Int, val power: Double) {
-  fun overlaps(other: Burst) = start < other.end && other.start < end
-  fun isBeside(other: Burst) = overlaps(other) && abs(hz - other.hz) <= 4 * BURST_STEP
-}
+private fun Burst.overlaps(other: Burst) = start < other.end && other.start < end
+
+private fun Burst.isBeside(other: Burst) = overlaps(other) && abs(hz - other.hz) <= 4 * BURST_STEP
 
 private data class Shape(val hz: Int, val isSwitching: Boolean, val micros: Int)
 
@@ -32,8 +29,8 @@ private class Message(val signal: Signal, val format: Format, val found: Found) 
 class Remotes(override val group: String, private val bands: List<IntRange>, private val leaveOut: List<IntRange>) : Detector {
   override fun detect(capture: Capture): List<Sighting> {
     val band = bands.find { capture.hz in it } ?: return emptyList()
-    val blocks = List(capture.wave.size / BURST_BLOCK) { spectrumOf(capture.wave.part(it * BURST_BLOCK, (it + 1) * BURST_BLOCK), BURST_BLOCK) }
-    val bursts = (band step BURST_STEP).flatMap { hz -> burstsIn(blocks.map { it.powerAt(capture.offsetOf(hz), 2.0 * BURST_STEP) }, hz) }
+    val bursts = (band step BURST_STEP).flatMap { capture.burstsAt(it, 2.0 * BURST_STEP, BURST_LOUD, BURST_GAP) }
+      .filter { it.end - it.start >= BURST_SHORTEST }
     val loudest = bursts.filter { burst ->
       // A signal too strong for the dongle also turns up weaker in other places, at the same moment
       bursts.none { it.isBeside(burst) && it.power > burst.power || it.overlaps(burst) && it.power > GHOST * burst.power }
@@ -45,22 +42,10 @@ class Remotes(override val group: String, private val bands: List<IntRange>, pri
     return messages.map { sightingFrom(it.last()) } + shapes.mapNotNull { (shape, same) -> shape?.let { sightingFrom(it, same) } }
   }
 
-  private fun burstsIn(powers: List<Double>, hz: Int): List<Burst> {
-    val loud = powers.sorted()[powers.size / 4] * BURST_LOUD
-    val runs = ArrayList<IntRange>()
-    for (block in powers.indices.filter { powers[it] > loud }) {
-      val isSame = runs.isNotEmpty() && block - runs.last().last <= BURST_GAP
-      runs.add(if (isSame) runs.removeLast().first..block else block..block)
-    }
-    return runs.filter { it.last - it.first >= BURST_SHORTEST }.map { run -> Burst(hz, run.first, run.last + 1, run.maxOf { powers[it] }) }
-  }
-
   private fun signalOf(burst: Burst, parts: List<Burst>, capture: Capture): Signal {
     val middle = (parts.sumOf { it.hz * it.power } / parts.sumOf { it.power }).toInt()
-    val from = maxOf(0, parts.minOf { it.start } - BURST_MARGIN) * BURST_BLOCK
-    val until = minOf(capture.wave.size, (parts.maxOf { it.end } + BURST_MARGIN) * BURST_BLOCK)
-    val shrink = (capture.wave.rate / BURST_RATE).toInt()
-    return Signal(channel(capture.wave.part(from, until), capture.offsetOf(middle), BURST_WIDTH, shrink), middle, capture.level(burst.power))
+    val whole = Burst(middle, parts.minOf { it.start }, parts.maxOf { it.end }, burst.power)
+    return Signal(capture.cut(whole, BURST_WIDTH, BURST_RATE), middle, capture.level(burst.power))
   }
 
   private fun messagesIn(signal: Signal): List<Message> {

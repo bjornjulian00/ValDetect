@@ -65,6 +65,11 @@ fun hold(symbols: List<Double>, samples: Int, filter: FloatArray): DoubleArray {
   return smooth(held, filter).map { it.toDouble() }.toDoubleArray()
 }
 
+fun bits(hex: String) = bitsOf(hex.chunked(2).map { it.toInt(16) }).joinToString("")
+
+// Bits as the steps a transmitter takes for them.
+fun written(bits: String, zero: String, one: String) = bits.map { if (it == '1') one else zero }.joinToString("")
+
 fun randomBits(count: Int, seed: Long): IntArray {
   val random = Random(seed)
   return IntArray(count) { random.nextInt(2) }

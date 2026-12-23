@@ -40,19 +40,19 @@ class Format(val name: String, layout: String, val times: Int = 1, private val o
 
 private fun code(number: Int, digits: Int) = "%0${digits}X".format(number)
 
-private fun signed(number: Int, count: Int) = number shl (32 - count) shr (32 - count)
+fun signed(number: Int, count: Int) = number shl (32 - count) shr (32 - count)
 
 private fun numberOf(parts: Parts) = parts.find("id") ?: (Integer.reverseBytes(parts["backwards"]) ushr 8)
 
 private fun decimal(digits: Int) = digits.toString(16).toIntOrNull()  // For numbers that spend four bits on every digit
 
-private fun flipped(bits: IntArray) = IntArray(bits.size) { 1 - bits[it] }
+fun flipped(bits: IntArray) = IntArray(bits.size) { 1 - bits[it] }
 
 private fun crc(polynomial: Int, width: Int = 8, first: Int = 0) = { bits: IntArray ->
   bits.takeIf { remainder(it, 0, it.size, polynomial, width, first) == 0 }
 }
 
-private fun isSum(bytes: List<Int>) = bytes.dropLast(1).sum() % 256 == bytes.last()
+fun isSum(bytes: List<Int>) = bytes.dropLast(1).sum() % 256 == bytes.last()
 
 private fun fixedCode(code: String, facts: Map<String, String?>) =
   Found(code, "Fixed code $code", mapOf("Code" to "Fixed, can be recorded and played back") + facts)

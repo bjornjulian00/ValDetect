@@ -6,10 +6,6 @@ import kotlin.test.*
 class RemotesTest {
   private val remotes = Remotes("Remotes", listOf(433_070_000..434_790_000), emptyList())
 
-  private fun bits(hex: String) = bitsOf(hex.chunked(2).map { it.toInt(16) }).joinToString("")
-
-  private fun written(bits: String, zero: String, one: String) = bits.map { if (it == '1') one else zero }.joinToString("")
-
   private fun manchester(hex: String) = written(bits(hex), "01", "10")
 
   private fun differential(bits: String, before: Char) = bits.fold("$before") { steps, bit ->
