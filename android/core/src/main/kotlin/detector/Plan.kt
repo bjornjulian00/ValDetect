@@ -20,6 +20,8 @@ private val meters = Meters("Smart meters")
 private val smartHome = SmartHome("Z-Wave")
 private val remotes = Bursts("Remotes and sensors", listOf(433_070_000..434_790_000, 868_000_000..869_800_000),
   leaveOut = listOf(868_380_000..868_440_000, 868_850_000..869_050_000))
+private val masts4G = Masts4G("4G masts")
+private val masts2G = Masts2G("2G masts", gsmChannels())
 private val broadcast = Broadcast("FM radio", channelsFrom(87_500_000, 108_000_000, 100_000, ::megahertz))
 
 val STOPS =
@@ -34,12 +36,17 @@ val STOPS =
   sweep(421_000_000, 429_000_000, TETRA_RATE, 402, 1.1, tetra) +
   sweep(451_000_000, 469_000_000, TWO_WAY_RATE, 402, 0.4, business) +
   sweep(119_000_000, 136_000_000, TWO_WAY_RATE, 402, 0.25, airband) +
+  sweep(922_000_000, 959_000_000, GSM_RATE, 297, 0.12, masts2G) +
+  sweep(758_600_000, 787_400_000, LTE_RATE, 297, 0.026, masts4G, 1_300_000) +
+  sweep(791_600_000, 820_400_000, LTE_RATE, 297, 0.026, masts4G, 1_300_000) +
+  sweep(925_600_000, 959_400_000, LTE_RATE, 297, 0.026, masts4G, 1_300_000) +
   sweep(88_500_000, 107_000_000, FM_RATE, 166, 1.0, broadcast)
 
-val GROUPS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, lora, meters, smartHome, remotes, broadcast).map { it.group }
+val GROUPS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, lora, meters, smartHome, remotes, masts4G, masts2G,
+  broadcast).map { it.group }
 
-private fun sweep(first: Int, last: Int, rate: Int, gain: Int, seconds: Double, detector: Detector): List<Stop> {
-  return (first..last + 1_999_999 step 2_000_000).map { Stop(minOf(it, last), rate, gain, seconds, listOf(detector)) }
+private fun sweep(first: Int, last: Int, rate: Int, gain: Int, seconds: Double, detector: Detector, step: Int = 2_000_000): List<Stop> {
+  return (first until last + step step step).map { Stop(minOf(it, last), rate, gain, seconds, listOf(detector)) }
 }
 
 // Channels 1 to 28 and 60 to 88. Some have a second frequency for the shore, 4.6 MHz up.
