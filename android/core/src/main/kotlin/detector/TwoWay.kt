@@ -1,7 +1,6 @@
 package detector
 
 import kotlin.math.abs
-import kotlin.math.sqrt
 
 const val TWO_WAY_RATE = 2_304_000
 const val NARROW_SHRINK = 48     // Leaves 48,000 samples a second
@@ -16,7 +15,10 @@ val PRIVACY_TONES = doubleArrayOf(
   127.3, 131.8, 136.5, 141.3, 146.2, 151.4, 156.7, 162.2, 167.9, 173.8, 179.9, 186.2, 192.8, 203.5, 210.7, 218.1,
   225.7, 233.6, 241.8, 250.3)
 
-class DmrSync(val from: String, val isData: Boolean, val pattern: Long)
+// Sync symbols are only ever the highest or the lowest of the four, so the first bit of each tells which.
+class DmrSync(val from: String, val isData: Boolean, sync: Long) {
+  val pattern = (0 until DMR_SYNC_SYMBOLS).joinToString("") { if ((sync shr (47 - 2 * it)) and 1L == 0L) "1" else "0" }
+}
 
 val DMR_SYNCS = listOf(
   DmrSync("Repeater", false, 0x755FD7DF75F7),
@@ -66,7 +68,7 @@ class TwoWay(override val group: String, private val channels: List<Channel>) : 
     val facts = LinkedHashMap<String, String>()
     for (start in 5 * DMR_SYMBOL until shaped.size - (DMR_SYNC_SYMBOLS + 5) * DMR_SYMBOL) {
       for (sync in DMR_SYNCS) {
-        if (dmrMatch(shaped, start, sync.pattern) < SURE) continue
+        if (likeness(shaped, start, DMR_SYMBOL.toDouble(), sync.pattern) < SURE) continue
         facts["Sent by"] = sync.from
         if (!sync.isData) continue
         val colour = colourCode(shaped, start)
@@ -74,28 +76,6 @@ class TwoWay(override val group: String, private val channels: List<Channel>) : 
       }
     }
     return facts
-  }
-
-  // Sync symbols are always the two outermost of the four, so each is one bit: 01 is high and 11 is low.
-  private fun isHigh(pattern: Long, symbol: Int): Boolean {
-    return (pattern shr (47 - 2 * symbol)) and 1L == 0L
-  }
-
-  private fun dmrMatch(shaped: FloatArray, start: Int, pattern: Long): Double {
-    var match = 0.0
-    var sum = 0.0
-    var squares = 0.0
-    var highs = 0
-    for (symbol in 0 until DMR_SYNC_SYMBOLS) {
-      val value = shaped[start + symbol * DMR_SYMBOL].toDouble()
-      sum = sum + value
-      squares = squares + value * value
-      match = match + if (isHigh(pattern, symbol)) value else -value
-      highs = highs + if (isHigh(pattern, symbol)) 1 else -1
-    }
-    val middle = sum / DMR_SYNC_SYMBOLS
-    val spread = sqrt((squares - sum * middle) * DMR_SYNC_SYMBOLS)
-    return (match - middle * highs) / (spread + 1e-9)
   }
 
   // Five symbols either side of the sync carry the colour code, its data type and 12 check bits.

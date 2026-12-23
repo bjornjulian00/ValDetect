@@ -1,12 +1,55 @@
 package detector
 
-// Where to listen, for how long, and what to look for there. European frequencies.
+// Where to listen in Europe, for how long, and what for. Gains are in tenths of a dB.
 
-private val pmr = TwoWay("PMR446", channelsFrom(446_006_250, 446_193_750, 12_500) {
-  "Channel " + ((it - 446_006_250) / 12_500 + 1)
-})
+const val SHORT_RANGE_RATE = 2_000_000
 
-val STOPS = listOf(
-  Stop(446_100_000, TWO_WAY_RATE, 402, 1.0, listOf(pmr)))
+private val airband = Airband("Airband", airbandChannels())
+private val aircraft = Aircraft("Aircraft")
+private val ships = Ships("Ships")
+private val marine = TwoWay("Marine radio", marineChannels())
+private val tetra = Tetra("TETRA", channelsFrom(390_012_500, 394_987_500, 25_000, ::megahertz) +
+  channelsFrom(420_012_500, 429_987_500, 25_000, ::megahertz))
+private val pmr = TwoWay("PMR446", channelsFrom(446_006_250, 446_193_750, 12_500) { "Channel " + ((it - 446_006_250) / 12_500 + 1) })
+private val business = TwoWay("Business radio", channelsFrom(450_000_000, 470_000_000, 12_500, ::megahertz))
+private val lora = Lora("LoRa", listOf(
+  LoraChannel(433_175_000, 125_000), LoraChannel(433_375_000, 125_000), LoraChannel(433_575_000, 125_000),
+  LoraChannel(868_100_000, 125_000), LoraChannel(868_300_000, 125_000), LoraChannel(868_500_000, 125_000),
+  LoraChannel(869_525_000, 125_000), LoraChannel(869_525_000, 250_000)))
+private val meters = Meters("Smart meters")
+private val smartHome = SmartHome("Z-Wave")
+private val remotes = Bursts("Remotes and sensors", listOf(433_070_000..434_790_000, 868_000_000..869_800_000),
+  leaveOut = listOf(868_380_000..868_440_000, 868_850_000..869_050_000))
+private val broadcast = Broadcast("FM radio", channelsFrom(87_500_000, 108_000_000, 100_000, ::megahertz))
 
-val GROUPS = STOPS.flatMap { it.detectors }.map { it.group }.distinct()
+val STOPS =
+  listOf(
+    Stop(1_090_000_000, ADSB_RATE, 496, 1.0, listOf(aircraft)),
+    Stop(156_750_000, TWO_WAY_RATE, 402, 0.5, listOf(marine)),
+    Stop(161_300_000, TWO_WAY_RATE, 402, 2.0, listOf(marine, ships)),
+    Stop(446_100_000, TWO_WAY_RATE, 402, 1.0, listOf(pmr)),
+    Stop(433_920_000, SHORT_RANGE_RATE, 328, 2.0, listOf(remotes, lora)),
+    Stop(868_950_000, SHORT_RANGE_RATE, 328, 3.0, listOf(meters, smartHome, lora, remotes))) +
+  sweep(391_000_000, 394_500_000, TETRA_RATE, 402, 1.1, tetra) +
+  sweep(421_000_000, 429_000_000, TETRA_RATE, 402, 1.1, tetra) +
+  sweep(451_000_000, 469_000_000, TWO_WAY_RATE, 402, 0.4, business) +
+  sweep(119_000_000, 136_000_000, TWO_WAY_RATE, 402, 0.25, airband) +
+  sweep(88_500_000, 107_000_000, FM_RATE, 166, 1.0, broadcast)
+
+val GROUPS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, lora, meters, smartHome, remotes, broadcast).map { it.group }
+
+private fun sweep(first: Int, last: Int, rate: Int, gain: Int, seconds: Double, detector: Detector): List<Stop> {
+  return (first..last + 1_999_999 step 2_000_000).map { Stop(minOf(it, last), rate, gain, seconds, listOf(detector)) }
+}
+
+// Channels 1 to 28 and 60 to 88. Some have a second frequency for the shore, 4.6 MHz up.
+private fun marineChannels(): List<Channel> {
+  val ships = channelsFrom(156_050_000, 157_425_000, 25_000) { "Channel ${marineNumber(it)}" }
+  val shore = channelsFrom(160_650_000, 161_950_000, 25_000) { "Channel ${marineNumber(it - 4_600_000)} shore" }
+  return ships + shore
+}
+
+private fun marineNumber(hz: Int): Int {
+  val step = (hz - 156_050_000) / 50_000
+  return if ((hz - 156_050_000) % 50_000 == 0) step + 1 else step + 61
+}

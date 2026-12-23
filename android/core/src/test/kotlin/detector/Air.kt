@@ -70,7 +70,3 @@ fun randomBits(count: Int, seed: Long): IntArray {
   val random = Random(seed)
   return IntArray(count) { random.nextInt(2) }
 }
-
-fun bitsOf(number: Long, count: Int): IntArray {
-  return IntArray(count) { ((number shr (count - 1 - it)) and 1).toInt() }
-}

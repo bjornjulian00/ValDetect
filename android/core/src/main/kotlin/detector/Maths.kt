@@ -221,6 +221,49 @@ fun toneStrength(samples: FloatArray, hz: Double, rate: Double): Double {
   return 2 * (i * i + q * q) / (samples.size * total + 1e-12)
 }
 
+// How closely the samples follow a pattern of ones and zeros, from -1 for its opposite to 1. How loud they are and
+// where their middle lies make no difference.
+fun likeness(samples: FloatArray, start: Int, spacing: Double, pattern: String): Double {
+  var match = 0.0
+  var sum = 0.0
+  var squares = 0.0
+  var ones = 0
+  for (n in pattern.indices) {
+    val value = samples[start + (n * spacing).toInt()].toDouble()
+    val sign = if (pattern[n] == '1') 1 else -1
+    match = match + sign * value
+    sum = sum + value
+    squares = squares + value * value
+    ones = ones + sign
+  }
+  val middle = sum / pattern.length
+  val even = pattern.length - ones.toDouble() * ones / pattern.length
+  return (match - middle * ones) / sqrt((squares - sum * middle) * even + 1e-9)
+}
+
+// Reads bits after a known pattern. Cheap transmitters run a little fast or slow, so each change of level is used to
+// put us back in step.
+fun bitsAfter(samples: FloatArray, start: Int, spacing: Double, pattern: String, count: Int): IntArray? {
+  val known = pattern.indices.map { samples[start + (it * spacing).toInt()] }
+  val middle = (known.max() + known.min()) / 2
+  var place = start + pattern.length * spacing
+  var before = samples[(place - spacing).toInt()] > middle
+  val bits = IntArray(count)
+  for (n in 0 until count) {
+    if (place + spacing >= samples.size) return null
+    val now = samples[place.toInt()] > middle
+    bits[n] = if (now) 1 else 0
+    if (now != before) {
+      var change = (place - spacing).toInt()
+      while (samples[change] > middle == before) change = change + 1
+      place = place + 0.2 * (change - (place - spacing / 2))
+    }
+    before = now
+    place = place + spacing
+  }
+  return bits
+}
+
 fun numberFrom(bits: IntArray, start: Int, count: Int): Int {
   var number = 0
   for (n in start until start + count) number = number * 2 + bits[n]
@@ -237,4 +280,8 @@ fun remainder(bits: IntArray, start: Int, count: Int, polynomial: Int, width: In
     if (carry) register = register xor polynomial
   }
   return register
+}
+
+fun bitsOf(number: Long, count: Int): IntArray {
+  return IntArray(count) { ((number shr (count - 1 - it)) and 1).toInt() }
 }
