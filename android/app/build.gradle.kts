@@ -1,0 +1,30 @@
+buildscript {
+  dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21") }
+}
+
+plugins {
+  id("com.android.application") version "9.5.0"
+  id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
+}
+
+android {
+  namespace = "detector.app"
+  compileSdk { version = release(37) { minorApiLevel = 1 } }
+
+  defaultConfig {
+    applicationId = "nl.devicedetector"
+    minSdk = 36
+    targetSdk = 37
+    versionCode = 1
+    versionName = "1.0"
+  }
+
+  buildFeatures { compose = true }
+}
+
+dependencies {
+  implementation(project(":core"))
+  implementation(platform("androidx.compose:compose-bom:2026.11.01"))
+  implementation("androidx.compose.material3:material3")
+  implementation("androidx.activity:activity-compose:1.13.1")
+}
