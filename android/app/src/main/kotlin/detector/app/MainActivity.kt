@@ -8,7 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 
 class MainActivity : ComponentActivity() {
-  private val sources by lazy { listOf<Source>(RadioSource(this), WifiSource(this)) }
+  private val sources by lazy { listOf<Source>(RadioSource(this), WifiSource(this), BluetoothSource(this)) }
   private val permissions = registerForActivityResult(RequestMultiplePermissions()) {}
 
   override fun onCreate(state: Bundle?) {
