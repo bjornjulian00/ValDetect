@@ -76,7 +76,7 @@ class TwoWay(group: String, channels: List<Channel>) : ChannelDetector(group, ch
     if (swingOf(narrow) > FM_SWING || carrierShare(wide, VOICE_WIDTH) > BARE_CARRIER) return null
     val spoken = whileLoud(sound, strengthOf(narrow))
     val tone = findTone(spoken)
-    if (tone == null && isEven(spoken)) return sighting(mapOf("Type" to "Other digital"))
+    if (tone == null && isEven(spoken)) return if (pagesIn(sound) == null) sighting(mapOf("Type" to "Other digital")) else null
     return sighting(mapOf("Type" to "Analogue FM", "Privacy tone" to (tone ?: "None")), Station(channel.hz, Sound.NARROW_FM))
   }
 
