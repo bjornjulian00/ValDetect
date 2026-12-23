@@ -52,7 +52,8 @@ which are broadcasts and not devices.
 | Bluetooth | trackers, smart glasses, drones, headphones, phones, computers and beacons, from what they broadcast |
 | NFC | what kind of badge you hold against the phone, how it is encrypted, and whether it can be copied |
 
-Android does not show which devices are connected to a network. The app never connects or pairs. "Vulnerable unless patched" is a
+Android allows a Wi-Fi scan every 31 seconds. Turn off "Wi-Fi scan throttling" in its developer options to get one every 5 seconds.
+It does not show which devices are connected to a network. The app never connects or pairs. "Vulnerable unless patched" is a
 match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test. A phone cannot see HID iCLASS badges, nor
 any that work at 125 kHz, such as HID Prox and EM4100.
 

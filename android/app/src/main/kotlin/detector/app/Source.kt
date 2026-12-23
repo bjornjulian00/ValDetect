@@ -90,8 +90,8 @@ abstract class Source(protected val context: Context, val name: String, val icon
         Triple("Android needs location on for this", "Turn on", Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
       else -> return true
     }
-    status = problem
     action = Action(label) { context.startActivity(place.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    status = problem
     return false
   }
 }

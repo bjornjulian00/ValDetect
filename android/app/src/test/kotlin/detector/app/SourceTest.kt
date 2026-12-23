@@ -40,8 +40,7 @@ class SourceTest {
   }
 
   private fun fix(source: Source, status: String, button: String): String? {
-    expect(status) { source.status }
-    assertEquals(button, source.action?.label)
+    expect(status to button) { source.status to source.action?.label }
     source.action?.run()
     return phone.nextStartedActivity.action
   }
