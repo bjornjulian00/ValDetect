@@ -27,4 +27,5 @@ dependencies {
   implementation(platform("androidx.compose:compose-bom:2026.11.01"))
   implementation("androidx.compose.material3:material3")
   implementation("androidx.activity:activity-compose:1.13.1")
+  testImplementation(kotlin("test-junit", "2.4.21"))
 }

@@ -55,6 +55,7 @@ fun Screen(sources: List<Source>) {
   var tab by remember { mutableIntStateOf(0) }
   var opened by remember { mutableStateOf("") }
   var devices by remember { mutableStateOf(emptyList<Device>()) }
+  var groups by remember { mutableStateOf(emptyList<String>()) }
   var status by remember { mutableStateOf("") }
   var locked by remember(tab) { mutableStateOf(sources[tab].lockedTo) }
   var now by remember { mutableLongStateOf(clock()) }
@@ -63,6 +64,7 @@ fun Screen(sources: List<Source>) {
   LaunchedEffect(tab) {
     while (true) {
       devices = source.devices.all()
+      groups = source.groups
       status = source.status
       now = clock()
       delay(REFRESH_MILLIS)
@@ -74,7 +76,7 @@ fun Screen(sources: List<Source>) {
     Words(status, 15.sp, DIM, Modifier.padding(6.dp, 0.dp, 6.dp, 12.dp))
     Tabs(sources.map { it.name }, tab) { tab = it }
     LazyColumn(Modifier.fillMaxSize().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      items(source.groups, { it }) { group ->
+      items(groups, { it }) { group ->
         Group(group, devices.filter { it.group == group }, group == locked, opened, now,
           onLock = {
             locked = if (locked == group) "" else group
