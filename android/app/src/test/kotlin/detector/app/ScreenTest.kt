@@ -1,6 +1,7 @@
 package detector.app
 
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.test.core.app.ActivityScenario
 import com.github.takahirom.roborazzi.captureRoboImage
 import detector.*
@@ -92,5 +93,12 @@ class ScreenTest {
       for (n in 0 until 100) if (app.sources[0].status == "") Thread.sleep(100)
       assertEquals("No RTL-SDR dongle connected", app.sources[0].status)
     }
+  }
+
+  @Test
+  fun asksForNoMoreThanItNeeds() {
+    val asked = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions!!
+    val needed = listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_WIFI_STATE", "CHANGE_WIFI_STATE", "BLUETOOTH_SCAN")
+    assertEquals(needed.map { "android.permission.$it" }, asked.filter { it.startsWith("android.") })
   }
 }

@@ -20,7 +20,12 @@ android {
   }
 
   buildTypes {
-    release { signingConfig = signingConfigs["debug"] }  // A throwaway key, so that any build can be tried on a phone
+    release {
+      signingConfig = signingConfigs["debug"]  // A throwaway key, so that any build can be tried on a phone
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro")
+    }
   }
 
   buildFeatures { compose = true }
