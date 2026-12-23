@@ -130,7 +130,8 @@ class TwoWay(group: String, channels: List<Channel>) : ChannelDetector(group, ch
     val middle = (sync.max() + sync.min()) / 2
     val inner = sync.map { abs(it - middle) }.average() * 2 / 3
     val symbols = (-5..-1) + (DMR_SYNC_SYMBOLS until DMR_SYNC_SYMBOLS + 5)
-    val bits = symbols.map { shaped[start + it * DMR_SYMBOL] - middle }.flatMap { listOf(if (it < 0) 1 else 0, if (abs(it) > inner) 1 else 0) }
+    val levels = symbols.map { shaped[start + it * DMR_SYMBOL] - middle }
+    val bits = levels.flatMap { listOf(if (it < 0) 1 else 0, if (abs(it) > inner) 1 else 0) }
     val received = numberFrom(bits.toIntArray(), 0, 20)
     return (0..255).find { Integer.bitCount(received xor golay(it)) <= 2 }?.shr(4)
   }
@@ -185,7 +186,8 @@ class Microphones(override val group: String) : Detector {
     val isSpoken = swingOf(wave) < FM_SWING && tones.powerAt(0.0, 30_000.0) > SPOKEN * tones.powerAt(0.0, 120_000.0)
     val isAnalogue = pilot != null || isStereo || isSpoken
     if (!isAnalogue && hz > TELEVISION_END) return null  // Up there it can be anything
-    return Sighting("$hz", if (isStereo) "Wireless headphones" else "Wireless microphone", megahertz(hz), capture.level(loudestPower(wave)), mapOf(
+    val name = if (isStereo) "Wireless headphones" else "Wireless microphone"
+    return Sighting("$hz", name, megahertz(hz), capture.level(loudestPower(wave)), mapOf(
       "Type" to if (isAnalogue) "Analogue FM" else "Digital",
       "Pilot tone" to pilot?.let { "${(it / 1000.0).roundToInt()} kHz" },
       "Encryption" to if (isAnalogue) "None" else null), if (isAnalogue) Station(hz, Sound.MICROPHONE) else null)

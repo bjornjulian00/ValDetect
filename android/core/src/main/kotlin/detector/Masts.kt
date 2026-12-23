@@ -119,7 +119,9 @@ class Cells(override val group: String, private val signals: CellSignals) : Dete
     return Sighting("$hz $cell", "Cell $cell", megahertz(hz), capture.level(power), mapOf("Band" to signals.prefix + band))
   }
 
-  private fun spectrumFor(wave: Wave) = Wave(wave.i.copyOf(CELL_SEARCH), wave.q.copyOf(CELL_SEARCH), wave.rate).also { fourier.forward(it.i, it.q) }
+  private fun spectrumFor(wave: Wave): Wave {
+    return Wave(wave.i.copyOf(CELL_SEARCH), wave.q.copyOf(CELL_SEARCH), wave.rate).also { fourier.forward(it.i, it.q) }
+  }
 
   // The best match for every carrier and root, added up over a few repeats. Most places have no mast, so it gives up early.
   private fun search(wave: Wave): List<Peak> {

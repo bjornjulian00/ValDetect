@@ -270,12 +270,13 @@ private fun droneFrom(advert: Advert): Identity? {
 
 private fun droneFacts(part: List<Int>): Map<String, String?> {
   val text = textFrom(part.subList(2, 22))
+  val speed = if (part[1] and 1 == 1) part[3] * 0.75 + 63.75 else part[3] * 0.25  // In metres a second
   val height = little(part.subList(17, 19))
   return when (part[0] shr 4) {
     0 -> if (part[1] shr 4 in 1..2) mapOf("Serial number" to text) else emptyMap()
     1 -> mapOf(
       "Position" to placeFrom(part.drop(5)),
-      "Speed" to if (part[3] < 255) "${(3.6 * if (part[1] and 1 == 1) part[3] * 0.75 + 63.75 else part[3] * 0.25).roundToInt()} km/h" else null,
+      "Speed" to if (part[3] < 255) "${(3.6 * speed).roundToInt()} km/h" else null,
       "Height" to if (height > 0) "${height / 2 - 1000} m" else null)
     4 -> mapOf("Pilot position" to placeFrom(part.drop(2)))
     5 -> mapOf("Operator ID" to text)

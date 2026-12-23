@@ -116,7 +116,9 @@ class Signal(wave: Wave, middle: Int, val level: Int) {
     microsBetween(0, runs.getOrElse(runs.size / 10) { sound.size })
   }
 
-  private fun changesIn(samples: FloatArray, middle: Float) = (1 until samples.size).filter { samples[it] > middle != samples[it - 1] > middle }
+  private fun changesIn(samples: FloatArray, middle: Float): List<Int> {
+    return (1 until samples.size).filter { samples[it] > middle != samples[it - 1] > middle }
+  }
 
   private fun microsBetween(one: Int, other: Int) = (other - one) * 1e6 / rate
 }
@@ -148,9 +150,11 @@ class Clocked(private val micros: Double, private val opening: String, private v
     val length = (opening.length * spacing).toInt()
     val reach = spacing.toInt()
     val match = FloatArray(maxOf(0, samples.size - length)) { abs(likeness(samples, it, spacing, opening)).toFloat() }
-    val starts = match.indices.filter { match[it] > SURE_ENOUGH && match[it] == match.slice(maxOf(0, it - reach)..minOf(match.size - 1, it + reach)).max() }
+    fun isBest(at: Int) = match[at] == match.slice(maxOf(0, at - reach)..minOf(match.size - 1, at + reach)).max()
+    val starts = match.indices.filter { match[it] > SURE_ENOUGH && isBest(it) }
     return { count ->
-      starts.mapNotNull { bitsAfter(samples, it, spacing, opening, count * halves.count) }.mapNotNull { halves.bitsFrom(it, opening.last() - '0') }
+      starts.mapNotNull { bitsAfter(samples, it, spacing, opening, count * halves.count) }
+        .mapNotNull { halves.bitsFrom(it, opening.last() - '0') }
     }
   }
 }

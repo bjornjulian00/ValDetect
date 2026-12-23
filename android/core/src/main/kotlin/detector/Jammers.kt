@@ -13,7 +13,8 @@ class Jammers(override val group: String) : Detector {
 
   override fun detect(capture: Capture): List<Sighting> {
     val spectrum = spectrumOf(capture.wave, BLOCK)
-    val air = capture.level((-4..4).map { spectrum.powerAt(it * 200_000.0, 200_000.0) }.sorted()[4])  // Most of the band, whatever one signal does
+    val strips = (-4..4).map { spectrum.powerAt(it * 200_000.0, 200_000.0) }
+    val air = capture.level(strips.sorted()[4])  // The one in the middle, as an ordinary signal only fills one or two
     if (capture.hz == QUIET_HZ) quiet = air
     val above = air - (quiet ?: air)
     val isDrowned = above >= if (capture.hz == GPS_HZ) GPS_DROWNED else ALARMS_DROWNED

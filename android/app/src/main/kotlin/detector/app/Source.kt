@@ -99,7 +99,9 @@ abstract class Source(protected val context: Context, val name: String, val icon
 // Who made the hardware behind an address. The list is Wireshark's, by the first 6, 7 or 9 digits.
 class Makers(private val context: Context) {
   private val names by lazy {
-    context.assets.open("makers.txt").bufferedReader().useLines { lines -> lines.associate { it.substringBefore(' ') to it.substringAfter(' ') } }
+    context.assets.open("makers.txt").bufferedReader().useLines { lines ->
+      lines.associate { it.substringBefore(' ') to it.substringAfter(' ') }
+    }
   }
 
   fun of(address: String): String? {

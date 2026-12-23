@@ -51,8 +51,9 @@ class RadioSource(context: Context) : Source(context, "Radio", R.drawable.radio,
     }
     if (!usb.hasPermission(device)) {
       status = "The dongle needs your permission"
-      val answer = Intent("detector.app.USB").setPackage(context.packageName)
-      action = Action("Allow") { usb.requestPermission(device, PendingIntent.getBroadcast(context, 0, answer, PendingIntent.FLAG_IMMUTABLE)) }
+      val intent = Intent("detector.app.USB").setPackage(context.packageName)
+      val answer = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+      action = Action("Allow") { usb.requestPermission(device, answer) }
       return
     }
     try {

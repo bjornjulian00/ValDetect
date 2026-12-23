@@ -57,8 +57,9 @@ class WifiSource(context: Context, private val makers: Makers) : Source(context,
     val network = readable(result.wifiSsid?.bytes?.decodeToString()).ifEmpty { "Hidden network" }
     val maker = readable(beacon["Maker"]).ifEmpty { makers.of(result.BSSID) }
     val channel = "channel ${ScanResult.convertFrequencyMhzToChannelIfSupported(result.frequency)}"
-    val where = listOfNotNull(maker, channel, bandOf(result.frequency), securityOf(result)).joinToString().replaceFirstChar { it.uppercase() }
-    devices.hear(network, Sighting(result.BSSID, readable(beacon["AP name"]).ifEmpty { network }, where, result.level, beacon + mapOf(
+    val where = listOfNotNull(maker, channel, bandOf(result.frequency), securityOf(result)).joinToString()
+    val name = readable(beacon["AP name"]).ifEmpty { network }
+    devices.hear(network, Sighting(result.BSSID, name, where.replaceFirstChar { it.uppercase() }, result.level, beacon + mapOf(
       "BSSID" to result.BSSID,
       "Maker" to maker,
       "Standard" to STANDARDS[result.wifiStandard],

@@ -85,32 +85,32 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | File | Purpose | Lines of code |
 |---|---|---|
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
-| `Scanner.kt` | where to listen, for what, and going round | 171 |
+| `Scanner.kt` | where to listen, for what, and going round | 172 |
 | `Devices.kt` | what was heard lately | 57 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
-| `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 257 |
+| `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 259 |
 | `Pagers.kt` | pager networks | 91 |
-| `Broadcast.kt` | FM radio | 83 |
-| `Traffic.kt` | aircraft and ships | 162 |
+| `Broadcast.kt` | FM radio | 85 |
+| `Traffic.kt` | aircraft and ships | 164 |
 | `ShortRange.kt` | smart meters, building controls and LoRa | 289 |
-| `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 190 |
-| `Formats.kt` | what those bits mean, per kind of remote or sensor | 214 |
-| `Jammers.kt` | GPS and alarm jammers | 34 |
-| `Masts.kt` | 5G, 4G, 2G and TETRA | 357 |
+| `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 194 |
+| `Formats.kt` | what those bits mean, per kind of remote or sensor | 221 |
+| `Jammers.kt` | GPS and alarm jammers | 35 |
+| `Masts.kt` | 5G, 4G, 2G and TETRA | 359 |
 | `Badges.kt` | what a badge tells a reader | 85 |
-| `Bluetooth.kt` | what Bluetooth devices say about themselves | 290 |
+| `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
 
 `android/app/src/main/kotlin/detector/app`, the app:
 
 | File | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 190 |
-| `Source.kt` | what the tabs share | 110 |
-| `RadioSource.kt` | the dongle, over USB | 179 |
-| `WifiSource.kt` | Wi-Fi | 113 |
+| `Screen.kt` | everything you see | 193 |
+| `Source.kt` | what the tabs share | 112 |
+| `RadioSource.kt` | the dongle, over USB | 180 |
+| `WifiSource.kt` | Wi-Fi | 114 |
 | `BluetoothSource.kt` | Bluetooth | 87 |
-| `NfcSource.kt` | NFC | 70 |
-| **Total** | | **3,722** |
+| `NfcSource.kt` | NFC | 71 |
+| **Total** | | **3,752** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

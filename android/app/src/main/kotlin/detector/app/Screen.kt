@@ -70,7 +70,9 @@ fun Screen(sources: List<Source>, first: Int = 0) {
       Modifier.nestedScroll(bar.nestedScrollConnection),
       topBar = {
         MediumFlexibleTopAppBar({ Text(source.name) }, subtitle = { Text(source.status) }, scrollBehavior = bar,
-          navigationIcon = { Icon(painterResource(R.drawable.vallem), "Vallem", Modifier.padding(16.dp, 0.dp), MaterialTheme.colorScheme.primary) },
+          navigationIcon = {
+            Icon(painterResource(R.drawable.vallem), "Vallem", Modifier.padding(16.dp, 0.dp), MaterialTheme.colorScheme.primary)
+          },
           actions = { source.action?.let { Button(it.run, Modifier.padding(end = 8.dp)) { Text(it.label) } } })
       },
       bottomBar = {
@@ -98,7 +100,8 @@ private fun DeviceList(source: Source, edges: PaddingValues) {
     val shown = source.devices.all().filter { it.id !in source.known.orEmpty() }
     shown.sortedBy { it.firstHeard }.sortedByDescending { it.best }.groupBy { it.group }
   }
-  val rows = ArrayList<Pair<String, @Composable (ListItemShapes) -> Unit>>()  // Each has a key, and is drawn in the shape that fits its place
+  // Each row has a key, and is drawn in the shape that fits its place
+  val rows = ArrayList<Pair<String, @Composable (ListItemShapes) -> Unit>>()
   for (group in source.order(found.keys)) {
     val devices = found[group].orEmpty()
     val isAlone = devices.size == 1
@@ -178,8 +181,8 @@ private fun Details(device: Device, unit: String, now: Long, onPlay: (Station) -
 private fun Levels(levels: List<Int>) {
   Row(Modifier.fillMaxWidth().height(64.dp), Arrangement.spacedBy(2.dp), Alignment.Bottom) {
     for (level in List(LEVELS_KEPT - levels.size) { QUIETEST } + levels) {
-      val share = (level - QUIETEST).toFloat() / (LOUDEST - QUIETEST)
-      Box(Modifier.weight(1f).fillMaxHeight(share.coerceIn(0.03f, 1f)).background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall))
+      val share = ((level - QUIETEST).toFloat() / (LOUDEST - QUIETEST)).coerceIn(0.03f, 1f)
+      Box(Modifier.weight(1f).fillMaxHeight(share).background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall))
     }
   }
 }

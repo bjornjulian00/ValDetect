@@ -55,8 +55,8 @@ private val masts5G = Cells("5G masts", Nr)
 private val masts2G = Masts2G("2G masts", gsmChannels())
 private val broadcast = Broadcast("FM radio", channelsFrom(87_500_000, 108_000_000, 100_000))
 
-val GROUPS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, microphones, lora, meters, controls, remotes, jammers, masts5G, masts4G, masts2G,
-  broadcast).map { it.group }
+val GROUPS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, microphones, lora, meters, controls, remotes, jammers,
+  masts5G, masts4G, masts2G, broadcast).map { it.group }
 
 val STOPS =
   listOf(
@@ -81,7 +81,8 @@ val STOPS =
   sweep(925_300_000, 958_900_000, CELL_RATE, 297, 0.042, masts4G, masts5G, step = 1_200_000) +
   sweep(88_500_000, 107_000_000, FM_RATE, 166, 1.0, broadcast)
 
-private fun sweep(first: Int, last: Int, rate: Int, gain: Int, seconds: Double, vararg detectors: Detector, step: Int = 2_000_000): List<Stop> {
+private fun sweep(first: Int, last: Int, rate: Int, gain: Int, seconds: Double, vararg detectors: Detector,
+  step: Int = 2_000_000): List<Stop> {
   return (first until last + step step step).map { Stop(minOf(it, last), rate, gain, seconds, detectors.toList()) }
 }
 

@@ -124,7 +124,8 @@ private fun somfy(bits: IntArray): IntArray? {
 private val somfyButtons = mapOf(1 to "My", 2 to "Up", 4 to "Down", 8 to "Program")
 
 // The pressure in kPa is what was sent times a scale plus an offset. The degrees are counted from some way below zero.
-private fun tyre(cars: String, layout: String, scale: Double, offset: Double, below: Int, times: Int = 1, open: (IntArray) -> IntArray?): Format {
+private fun tyre(cars: String, layout: String, scale: Double, offset: Double, below: Int, times: Int = 1,
+  open: (IntArray) -> IntArray?): Format {
   return Format("Tyre sensor", layout, times, open) {
     val pressure = it["pressure"] * scale + offset
     val degrees = it["heat"] - below
@@ -144,7 +145,9 @@ val FORMATS: List<Pair<Writing, List<Format>>> = listOf(
     tyre("Citroën, Peugeot, Fiat or Mitsubishi", "x8 id32 x8 pressure8 heat8 x16", 1.364, 0.0, 50, 2) { bits ->
       bits.takeIf { bytesOf(it).drop(1).reduce(Int::xor) == 0 }
     },
-    tyre("Abarth, Fiat or Mazda", "id32 x8 pressure8 heat8 x16", 1.38, 0.0, 50, 2) { bits -> bits.takeIf { bytesOf(it).reduce(Int::xor) == 0 } },
+    tyre("Abarth, Fiat or Mazda", "id32 x8 pressure8 heat8 x16", 1.38, 0.0, 50, 2) { bits ->
+      bits.takeIf { bytesOf(it).reduce(Int::xor) == 0 }
+    },
     tyre("Ford", "id32 pressure8 0 heat7 x16", 1.724, 0.0, 56, 2) { bits -> bits.takeIf { isSum(bytesOf(it)) } }),
   Clocked(52.0, "01010101001111", Halves.DIFFERENTIAL) to listOf(
     tyre("Toyota or Lexus", "id32 x1 pressure8 heat8 x15 check8", 1.724, -48.3, 40, open = crc(0x07, first = 0x80))),
@@ -167,7 +170,9 @@ val FORMATS: List<Pair<Writing, List<Format>>> = listOf(
   Clocked(104.4, WEATHER_START) to listOf(laCrosse),
   Clocked(124.0, WEATHER_START) to listOf(
     bresser("x16 id32 x48 heat12 x2 full1 x1 wet8 x16") { bits -> bits.takeIf { hasDigest(it, 0x5412, 0) } },
-    bresser("x16 id16 x80 heat12 x4 wet8 x64") { bits -> IntArray(bits.size) { bits[it] xor (it + 1) % 2 }.takeIf { hasDigest(it, 0xba95, 0x6df1) } },
+    bresser("x16 id16 x80 heat12 x4 wet8 x64") { bits ->
+      IntArray(bits.size) { bits[it] xor (it + 1) % 2 }.takeIf { hasDigest(it, 0xba95, 0x6df1) }
+    },
     // The second half is the first one upside down. A minus and the hundreds come after the number they belong to
     Format("Weather station", "x112 id8 x40 tens8 x4 hundreds4 wet8 x20 minus4", open = { bits ->
       bits.takeIf { (0 until 104).all { n -> it[n] != it[n + 104] } }
@@ -198,7 +203,9 @@ val FORMATS: List<Pair<Writing, List<Format>>> = listOf(
         "Also in" to "Doorbells and cheap alarm sensors"))
     }),
   Widths(pauseFirst = true) to listOf(
-    Format("Gate remote", "code12", 3) { fixedCode(code(it["code"], 3), mapOf("Possible codes" to "4,096", "Made by" to "CAME, Nice and others")) }),
+    Format("Gate remote", "code12", 3) {
+      fixedCode(code(it["code"], 3), mapOf("Possible codes" to "4,096", "Made by" to "CAME, Nice and others"))
+    }),
   Pauses(275.0, 1_300.0, Halves.MANCHESTER) to listOf(
     Format("KlikAanKlikUit remote", "id26 all1 on1 unit4") {
       val button = (if (it["all"] == 1) "All" else "Unit ${it["unit"] + 1}") + if (it["on"] == 1) " on" else " off"

@@ -151,7 +151,9 @@ class Ships(override val group: String) : Detector {
   private fun movement(bits: IntArray, speedAt: Int, courseAt: Int): Map<String, String> {
     val speed = numberFrom(bits, speedAt, 10)
     val course = numberFrom(bits, courseAt, 12)
-    return mapOf("Speed" to if (speed < 1023) "${speed / 10}.${speed % 10} kt" else "", "Course" to if (course < 3600) "${course / 10}°" else "")
+    return mapOf(
+      "Speed" to if (speed < 1023) "${speed / 10}.${speed % 10} kt" else "",
+      "Course" to if (course < 3600) "${course / 10}°" else "")
   }
 
   private fun kindOf(code: Int) = when (code) {

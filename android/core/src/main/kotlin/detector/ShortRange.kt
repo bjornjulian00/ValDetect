@@ -94,9 +94,9 @@ private val ioHome = listOf(868_250_000, 868_950_000, 869_850_000).map { Way(it,
 
 private val ENOCEAN_KINDS = mapOf(0xf6 to "switch", 0xd5 to "contact", 0xa5 to "sensor", 0xd2 to "controller")
 private val ENOCEAN_BUTTONS = listOf("A on", "A off", "B on", "B off")
-private val EVOHOME_KINDS = mapOf(1 to "controller", 2 to "floor heating", 3 to "thermostat", 4 to "radiator valve", 7 to "hot water sensor",
-  10 to "boiler bridge", 12 to "thermostat", 13 to "relay", 18 to "gateway", 22 to "thermostat", 30 to "gateway", 32 to "ventilation",
-  34 to "thermostat")
+private val EVOHOME_KINDS = mapOf(1 to "controller", 2 to "floor heating", 3 to "thermostat", 4 to "radiator valve",
+  7 to "hot water sensor", 10 to "boiler bridge", 12 to "thermostat", 13 to "relay", 18 to "gateway", 22 to "thermostat", 30 to "gateway",
+  32 to "ventilation", 34 to "thermostat")
 
 // Locks, light switches, blinds and heating. Every maker has a way of its own, but nearly all say in the open who is talking.
 class BuildingControls(override val group: String) : Detector {
@@ -169,8 +169,8 @@ class BuildingControls(override val group: String) : Detector {
     val rest = bytes.drop(1 + 3 * listOf(3, 1, 2, 2)[bytes[0] / 4 % 4] + Integer.bitCount(bytes[0] % 4)).dropLast(1)
     if (rest.size < 4) return null
     val command = rest[0] * 256 + rest[1]
-    val rooms = rest.drop(3).chunked(3).filter { it.size == 3 }.map { signed(it[1] * 256 + it[2], 16) / 100.0 }.filter { it in -50.0..100.0 }
-    val degrees = rooms.joinToString { "%.1f °C".format(Locale.ROOT, it) }
+    val rooms = rest.drop(3).chunked(3).filter { it.size == 3 }.map { signed(it[1] * 256 + it[2], 16) / 100.0 }
+    val degrees = rooms.filter { it in -50.0..100.0 }.joinToString { "%.1f °C".format(Locale.ROOT, it) }
     return Sighting(number, "Evohome ${EVOHOME_KINDS[kind] ?: "device"}", number, start.level, mapOf(
       "Temperature" to if (command == 0x30c9) degrees else null,
       "Set to" to if (command == 0x2309) degrees else null,

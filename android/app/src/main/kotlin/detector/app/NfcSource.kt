@@ -48,8 +48,9 @@ class NfcSource(context: Context) : Source(context, "NFC", R.drawable.contactles
       NfcF.get(tag) != null -> FELICA to tag.id
       else -> TYPE_B to tag.id
     }
+    val kind = plain?.sak?.toInt() ?: SMART
     val found = (smart ?: plain).use { link ->
-      badgeFrom(standard, hex(number), plain?.sak?.toInt() ?: SMART, hex(smart?.historicalBytes)) { if (link == null) "" else ask(link, it) }
+      badgeFrom(standard, hex(number), kind, hex(smart?.historicalBytes)) { if (link == null) "" else ask(link, it) }
     }
     devices.hear(found.name, found)
     unfolded = setOf(found.name)

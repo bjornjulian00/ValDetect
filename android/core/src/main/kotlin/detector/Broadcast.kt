@@ -27,7 +27,9 @@ class Broadcast(group: String, channels: List<Channel>) : ChannelDetector(group,
     val sound = frequencyOf(wave)
     val isStereo = toneShare(sound.copyOf(minOf(sound.size, 22_800)), 19_000.0, 228_000.0) > 0.002
     val bits = rdsBits(sound)
-    val groups = messagesIn(bits.size - RDS_GROUP + 1, RDS_GROUP) { start -> bits.copyOfRange(start, start + RDS_GROUP).takeIf { isGroup(it) } }
+    val groups = messagesIn(bits.size - RDS_GROUP + 1, RDS_GROUP) { start ->
+      bits.copyOfRange(start, start + RDS_GROUP).takeIf { isGroup(it) }
+    }
     val facts = mapOf("Sound" to if (isStereo) "Stereo" else "Mono") + groups.flatMap { readGroup(it, channel.hz) }
     val name = names[channel.hz]?.takeIf { null !in it }?.joinToString("")?.trim()
     return Sighting(channel.name, name?.ifEmpty { null } ?: channel.name, channel.name, capture.level(loudestPower(wave)), facts,
