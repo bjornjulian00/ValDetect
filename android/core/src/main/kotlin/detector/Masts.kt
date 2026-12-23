@@ -6,10 +6,11 @@ import kotlin.math.*
 
 const val CELL_RATE = 1_920_000
 const val CELL_SYMBOL = 128
-const val CELL_SEARCH = 16_384      // Places to compare at once, a power of two
+const val CELL_SEARCH = 2_048       // Places to compare at once, a power of two. Less what overlaps, whole steps fit a period
 const val CELL_STEP = CELL_SEARCH - CELL_SYMBOL
 const val CELL_ROOM = 2 * 168       // Second signals to tell apart
 const val CELL_SURE = 0.55          // How well both signals match, added up. Noise stays under 0.48
+const val CELL_HOPE = 0.12          // How well the first has to match halfway. Noise mostly stays under 0.1
 
 // What a cell of 4G or 5G keeps repeating: two short signals that together give its number. The first is one of three, and
 // both are made of tones 15 kHz apart.
@@ -106,7 +107,7 @@ class Cells(override val group: String, private val signals: CellSignals) : Dete
   override fun detect(capture: Capture): List<Sighting> {
     if (capture.wave.size < signals.repeats * signals.period + CELL_SYMBOL) return emptyList()
     val peaks = search(capture.wave)
-    val best = peaks.maxBy { it.match }
+    val best = peaks.maxByOrNull { it.match } ?: return emptyList()
     return peaks.filter { it.offset == best.offset }.mapNotNull { sightingOf(it, capture) }
   }
 
@@ -120,10 +121,12 @@ class Cells(override val group: String, private val signals: CellSignals) : Dete
 
   private fun spectrumFor(wave: Wave) = Wave(wave.i.copyOf(CELL_SEARCH), wave.q.copyOf(CELL_SEARCH), wave.rate).also { fourier.forward(it.i, it.q) }
 
-  // The best match for every carrier and root, added up over a few repeats.
+  // The best match for every carrier and root, added up over a few repeats. Most places have no mast, so it gives up early.
   private fun search(wave: Wave): List<Peak> {
     val totals = wanted.map { FloatArray(signals.period) }
-    for (from in 0 until signals.repeats * signals.period step signals.period) {
+    for (repeat in 0 until signals.repeats) {
+      if (2 * repeat == signals.repeats && totals.all { it.max() < CELL_HOPE * repeat }) return emptyList()
+      val from = repeat * signals.period
       for (start in 0 until signals.period step CELL_STEP) {
         val count = minOf(CELL_STEP, signals.period - start)
         val part = wave.part(from + start, from + start + count + CELL_SYMBOL)
