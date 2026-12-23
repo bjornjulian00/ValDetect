@@ -17,6 +17,7 @@ class Airband(override val group: String, private val channels: List<Channel>) :
       lowPass(AIRBAND_WIDTH / 2, 48_000.0, 129))
     val sighting = Sighting(channel.name, channel.name, "AM", capture.level(loudestPower(wave)))
     sighting.facts["Signal"] = if (depthOf(wave) > 0.15) "Voice" else "Carrier, nobody talking"
+    sighting.station = Station(channel.hz, Sound.AM)
     return sighting
   }
 

@@ -5,18 +5,24 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import detector.Devices
 import detector.Dongle
 import detector.DongleLost
 import detector.GROUPS
 import detector.STOPS
 import detector.Scanner
+import detector.Station
+import detector.SOUND_RATE
 import detector.megahertz
 import kotlin.concurrent.thread
 
 const val REALTEK = 0x0bda
 const val RTL2832U = 0x2838
 const val RETRY_MILLIS = 1000L
+const val SPEAKER_BYTES = 48_000  // Half a second, so a late piece is not heard
 
 class RadioSource(private val context: Context) : Source {
   override val name = "Radio"
@@ -25,6 +31,7 @@ class RadioSource(private val context: Context) : Source {
   override var lockedTo = ""
   override val status get() = scanner?.let { "Listening at " + megahertz(it.tunedTo) } ?: need
 
+  @Volatile private var station: Station? = null
   private val usb = context.getSystemService(UsbManager::class.java)
   @Volatile private var need = ""
   @Volatile private var scanner: Scanner? = null
@@ -44,6 +51,10 @@ class RadioSource(private val context: Context) : Source {
 
   override fun stop() {
     worker = null
+  }
+
+  override fun listenTo(station: Station?) {
+    this.station = station
   }
 
   private fun listen() {
@@ -74,6 +85,7 @@ class RadioSource(private val context: Context) : Source {
   }
 
   private fun scan(device: UsbDevice) {
+    val speaker = speaker()
     val link = AndroidUsb(device, usb.openDevice(device) ?: throw DongleLost())
     try {
       val dongle = Dongle(link)
@@ -81,15 +93,24 @@ class RadioSource(private val context: Context) : Source {
         need = "This is not an RTL-SDR Blog V4"
         return
       }
-      val scanning = Scanner(dongle, STOPS, devices)
+      val scanning = Scanner(dongle, STOPS, devices) { speaker.write(it, 0, it.size) }
       scanner = scanning
       while (worker == Thread.currentThread()) {
         scanning.lockedTo = lockedTo
+        scanning.station = station
         scanning.step()
       }
       dongle.stop()
     } finally {
       link.close()
+      speaker.release()
     }
+  }
+
+  private fun speaker(): AudioTrack {
+    val format = AudioFormat.Builder().setSampleRate(SOUND_RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+      .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+    val use = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+    return AudioTrack.Builder().setAudioFormat(format).setAudioAttributes(use).setBufferSizeInBytes(SPEAKER_BYTES).build().apply { play() }
   }
 }

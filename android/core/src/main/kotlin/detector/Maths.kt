@@ -155,8 +155,8 @@ fun smooth(wave: Wave, filter: FloatArray): Wave {
   return Wave(smooth(wave.i, filter), smooth(wave.q, filter), wave.rate)
 }
 
-fun channel(wave: Wave, offset: Double, width: Double, shrink: Int): Wave {
-  val filter = lowPass(width / 2, wave.rate, 4 * shrink + 1)
+fun channel(wave: Wave, offset: Double, width: Double, shrink: Int, taps: Int = 4 * shrink + 1): Wave {
+  val filter = lowPass(width / 2, wave.rate, taps)
   val turn = -2 * PI * offset / wave.rate
   val tapI = FloatArray(filter.size) { (filter[it] * cos(turn * it)).toFloat() }  // Turning the filter instead saves doing every sample
   val tapQ = FloatArray(filter.size) { (filter[it] * sin(turn * it)).toFloat() }

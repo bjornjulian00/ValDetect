@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import detector.Device
+import detector.LEVELS_KEPT
+import detector.Station
 import detector.clock
 import kotlinx.coroutines.delay
 
@@ -57,6 +59,7 @@ fun Screen(sources: List<Source>) {
   var devices by remember { mutableStateOf(emptyList<Device>()) }
   var status by remember { mutableStateOf("") }
   var locked by remember(tab) { mutableStateOf(sources[tab].lockedTo) }
+  var playing by remember { mutableStateOf<Station?>(null) }
   var now by remember { mutableLongStateOf(clock()) }
   val source = sources[tab]
 
@@ -75,10 +78,14 @@ fun Screen(sources: List<Source>) {
     Tabs(sources.map { it.name }, tab) { tab = it }
     LazyColumn(Modifier.fillMaxSize().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       items(source.groups, { it }) { group ->
-        Group(group, devices.filter { it.group == group }, group == locked, opened, now,
+        Group(group, devices.filter { it.group == group }, group == locked, opened, playing, now,
           onLock = {
             locked = if (locked == group) "" else group
             source.lockedTo = locked
+          },
+          onPlay = { station ->
+            playing = if (playing == station) null else station
+            source.listenTo(playing)
           },
           onOpen = { key -> opened = if (opened == key) "" else key })
       }
@@ -99,7 +106,8 @@ fun Tabs(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-fun Group(name: String, devices: List<Device>, locked: Boolean, opened: String, now: Long, onLock: () -> Unit, onOpen: (String) -> Unit) {
+fun Group(name: String, devices: List<Device>, locked: Boolean, opened: String, playing: Station?, now: Long,
+  onLock: () -> Unit, onPlay: (Station) -> Unit, onOpen: (String) -> Unit) {
   Column(Modifier.fillMaxWidth().clip(CORNERS).background(CARD).border(2.dp, if (locked) ACCENT else LINE, CORNERS)) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onLock).padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
       Words(name, 20.sp, modifier = Modifier.weight(1f))
@@ -108,13 +116,13 @@ fun Group(name: String, devices: List<Device>, locked: Boolean, opened: String, 
     }
     for (device in devices.sortedByDescending { it.best }) {
       Box(Modifier.fillMaxWidth().height(2.dp).background(LINE))
-      DeviceRow(device, opened == name + device.key, now) { onOpen(name + device.key) }
+      DeviceRow(device, opened == name + device.key, playing, now, onPlay) { onOpen(name + device.key) }
     }
   }
 }
 
 @Composable
-fun DeviceRow(device: Device, open: Boolean, now: Long, onClick: () -> Unit) {
+fun DeviceRow(device: Device, open: Boolean, playing: Station?, now: Long, onPlay: (Station) -> Unit, onClick: () -> Unit) {
   Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 12.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
@@ -125,6 +133,8 @@ fun DeviceRow(device: Device, open: Boolean, now: Long, onClick: () -> Unit) {
     }
     LevelBar(device.level)
     if (!open) return@Column
+    History(device.levels)
+    device.station?.let { PlayButton(it == playing) { onPlay(it) } }
     for ((label, value) in device.facts) Fact(label, value)
     Fact("Best", "${device.best} dB")
     Fact("Worst", "${device.worst} dB")
@@ -136,10 +146,28 @@ fun DeviceRow(device: Device, open: Boolean, now: Long, onClick: () -> Unit) {
 
 @Composable
 fun LevelBar(level: Int) {
-  val share = (level - QUIETEST).toFloat() / (LOUDEST - QUIETEST)
   Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(6.dp).clip(CORNERS).background(BACKGROUND)) {
-    Box(Modifier.fillMaxWidth(share.coerceIn(0.02f, 1f)).fillMaxHeight().background(ACCENT))
+    Box(Modifier.fillMaxWidth(shareOf(level)).fillMaxHeight().background(ACCENT))
   }
+}
+
+@Composable
+fun History(levels: List<Int>) {
+  Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(64.dp), Arrangement.spacedBy(3.dp), Alignment.Bottom) {
+    for (n in 0 until LEVELS_KEPT) {
+      val level = levels.getOrNull(n - LEVELS_KEPT + levels.size)
+      val color = if (level == null) LINE else ACCENT
+      Box(Modifier.weight(1f).fillMaxHeight(shareOf(level ?: QUIETEST)).background(color))
+    }
+  }
+}
+
+@Composable
+fun PlayButton(isPlaying: Boolean, onClick: () -> Unit) {
+  val color = if (isPlaying) ACCENT else CARD
+  val edge = if (isPlaying) ACCENT else LINE
+  Box(Modifier.padding(top = 14.dp).fillMaxWidth().clip(CORNERS).background(color).border(2.dp, edge, CORNERS)
+    .clickable(onClick = onClick).padding(12.dp), Alignment.Center) { Words(if (isPlaying) "Stop" else "Listen", 17.sp) }
 }
 
 @Composable
@@ -153,6 +181,10 @@ fun Fact(label: String, value: String) {
 @Composable
 fun Words(text: String, size: TextUnit, color: Color = TEXT, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.SemiBold) {
   Text(text, modifier, color, fontSize = size, fontWeight = weight, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+fun shareOf(level: Int): Float {
+  return ((level - QUIETEST).toFloat() / (LOUDEST - QUIETEST)).coerceIn(0.03f, 1f)
 }
 
 fun ago(millis: Long): String {

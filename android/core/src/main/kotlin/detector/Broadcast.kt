@@ -38,6 +38,7 @@ class Broadcast(override val group: String, private val channels: List<Channel>)
     val sighting = Sighting(channel.name, name, channel.name, capture.level(loudestPower(wave)))
     sighting.facts["Sound"] = if (isStereo(sound)) "Stereo" else "Mono"
     sighting.facts.putAll(facts)
+    sighting.station = Station(channel.hz, Sound.WIDE_FM)
     return sighting
   }
 

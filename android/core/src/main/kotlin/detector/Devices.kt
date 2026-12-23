@@ -1,8 +1,11 @@
 package detector
 
+const val LEVELS_KEPT = 40
+
 // One thing heard once. The key is the same every time that thing is heard.
 class Sighting(val key: String, val name: String, val where: String, val level: Int) {
   val facts = LinkedHashMap<String, String>()
+  var station: Station? = null  // Set if it can be listened to
 }
 
 data class Device(
@@ -16,7 +19,9 @@ data class Device(
   val times: Int,
   val firstHeard: Long,
   val lastHeard: Long,
-  val facts: Map<String, String>)
+  val facts: Map<String, String>,
+  val station: Station?,
+  val levels: List<Int>)  // The latest few
 
 // Everything heard lately. The radios write to it while the screen reads it.
 class Devices {
@@ -29,7 +34,7 @@ class Devices {
     val old = table[id]
     if (old == null) {
       table[id] = Device(group, sighting.key, sighting.name, sighting.where, sighting.level, sighting.level,
-        sighting.level, 1, now, now, sighting.facts)
+        sighting.level, 1, now, now, sighting.facts, sighting.station, listOf(sighting.level))
       return
     }
     table[id] = old.copy(
@@ -40,7 +45,9 @@ class Devices {
       worst = minOf(old.worst, sighting.level),
       times = old.times + 1,
       lastHeard = now,
-      facts = old.facts + sighting.facts)
+      facts = old.facts + sighting.facts,
+      station = sighting.station,
+      levels = (old.levels + sighting.level).takeLast(LEVELS_KEPT))
   }
 
   @Synchronized

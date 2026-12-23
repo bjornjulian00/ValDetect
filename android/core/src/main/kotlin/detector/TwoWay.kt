@@ -45,7 +45,9 @@ class TwoWay(override val group: String, private val channels: List<Channel>) : 
     val digital = findDmr(sound)
     sighting.facts["Type"] = if (digital.isEmpty()) "Analogue FM" else "Digital (DMR)"
     sighting.facts.putAll(digital)
-    if (digital.isEmpty()) sighting.facts["Privacy tone"] = findTone(sound)
+    if (digital.isNotEmpty()) return sighting
+    sighting.facts["Privacy tone"] = findTone(sound)
+    sighting.station = Station(channel.hz, Sound.NARROW_FM)
     return sighting
   }
 
