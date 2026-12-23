@@ -215,7 +215,8 @@ class Bursts(override val group: String, private val bands: List<IntRange>, priv
   private data class Shape(val hz: Int, val isSwitching: Boolean, val micros: Int)
 
   override fun detect(capture: Capture): List<Sighting> {
-    val bursts = (bands.first { capture.hz in it } step BURST_STEP).flatMap { burstsAt(it, capture) }
+    val band = bands.find { capture.hz in it } ?: return emptyList()
+    val bursts = (band step BURST_STEP).flatMap { burstsAt(it, capture) }
     val loudest = bursts.filter { burst ->
       // A signal too strong for the dongle also turns up weaker in other places, at the same moment
       bursts.none { it.isBeside(burst) && it.power > burst.power || it.overlaps(burst) && it.power > GHOST * burst.power }

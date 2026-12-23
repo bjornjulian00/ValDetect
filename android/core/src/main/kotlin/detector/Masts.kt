@@ -4,34 +4,109 @@ import kotlin.math.*
 
 // The masts of phone networks and of TETRA, by what each announces about itself.
 
-const val LTE_RATE = 1_920_000
-const val LTE_SYMBOL = 128
-const val LTE_HALF_FRAME = 9_600   // Samples between repeats
-const val LTE_REPEATS = 4
-const val LTE_SEARCH = 16_384      // Room for a half frame, and a power of two
-const val LTE_BACK = 137           // From the first signal back to the second
-const val LTE_FIRST_MATCH = 0.06   // Out of 1. Noise stays under 0.04
-const val LTE_SECOND_MATCH = 0.45  // Out of 1. Noise stays under 0.3
-val LTE_ROOTS = listOf(25, 29, 34)
+const val CELL_RATE = 1_920_000
+const val CELL_SYMBOL = 128
+const val CELL_SEARCH = 16_384      // Places to compare at once, a power of two
+const val CELL_STEP = CELL_SEARCH - CELL_SYMBOL
+const val CELL_ROOM = 2 * 168       // Second signals to tell apart
+const val CELL_SURE = 0.55          // How well both signals match, added up. Noise stays under 0.48
 
-// 4G. Every cell repeats two short signals, 200 times a second, that together give its number from 0 to 503.
-// 3GPP TS 36.211, section 6.11.
-class Masts4G(override val group: String) : Detector {
-  private class Peak(val offset: Int, val root: Int, val at: Int, val match: Double)
+// What a cell of 4G or 5G keeps repeating: two short signals that together give its number. The first is one of three, and
+// both are made of tones 15 kHz apart.
+interface CellSignals {
+  val tones: List<Int>    // Counted from the middle of the signal
+  val offsets: List<Int>  // From the middle of a capture to where that can be
+  val period: Int         // Samples from one repeat to the next
+  val repeats: Int
+  val gap: Int            // Samples from the first signal to the second
+  val prefix: String      // In the names of bands
+  fun first(root: Int): Wave
+  fun second(number: Int, root: Int, repeat: Int): IntArray
+  fun cellOf(number: Int, root: Int): Int
+}
 
-  // The first signal, made for one of three roots and shifted to a possible carrier, ready to compare with
-  private inner class Wanted(val offset: Int, val root: Int) {
-    val spectrum = spectrumFor(turned(lteSymbol(lteFirst(LTE_ROOTS[root]))) { 2 * PI * offset * it / LTE_RATE })
+// 3GPP TS 36.211, section 6.11. The second signal differs between the two halves of a frame, so each number is in there twice.
+object Lte : CellSignals {
+  override val tones = (-31..-1) + (1..31)
+  override val offsets = (-600_000..600_000 step 100_000).toList()
+  override val period = 9_600
+  override val repeats = 4
+  override val gap = -137
+  override val prefix = ""
+
+  override fun first(root: Int): Wave {
+    val angles = List(62) { n -> -PI * listOf(25, 29, 34)[root] * (if (n < 31) n * (n + 1) else (n + 1) * (n + 2)) / 63 }
+    return Wave(FloatArray(62) { cos(angles[it]).toFloat() }, FloatArray(62) { sin(angles[it]).toFloat() }, 0.0)
   }
 
-  private val fourier = Fourier(LTE_SEARCH)
-  private val symbol = Fourier(LTE_SYMBOL)
-  private val wanted = (-600_000..600_000 step 100_000).flatMap { offset -> LTE_ROOTS.indices.map { Wanted(offset, it) } }
+  override fun second(number: Int, root: Int, repeat: Int): IntArray {
+    val part = number / 2 / 30
+    val row = (number / 2 + part * (part + 1) / 2) / 30
+    val mixed = number / 2 + row * (row + 1) / 2
+    val early = mixed % 31
+    val late = (early + mixed / 31 + 1) % 31
+    val (one, other) = if ((number + repeat) % 2 == 0) early to late else late to early
+    return IntArray(62) {
+      val n = it / 2
+      if (it % 2 == 0) S[(n + one) % 31] * C[(n + root) % 31]
+      else S[(n + other) % 31] * C[(n + root + 3) % 31] * Z[(n + one % 8) % 31]
+    }
+  }
+
+  override fun cellOf(number: Int, root: Int) = 3 * (number / 2) + root
+
+  private val S = shifted("00001", 2, 0)
+  private val C = shifted("00001", 3, 0)
+  private val Z = shifted("00001", 4, 2, 1, 0)
+}
+
+// 3GPP TS 38.211, section 7.4.2. These sit on a raster of their own, at 50, 150 and 250 kHz above every 1.2 MHz.
+object Nr : CellSignals {
+  override val tones = (-64..62).toList()
+  override val offsets = listOf(-50_000, 50_000, 150_000)
+  override val period = 38_400
+  override val repeats = 2
+  override val gap = 274
+  override val prefix = "n"
+
+  override fun first(root: Int) = Wave(FloatArray(127) { FIRST[(it + 43 * root) % 127].toFloat() }, FloatArray(127), 0.0)
+
+  override fun second(number: Int, root: Int, repeat: Int): IntArray {
+    val one = 15 * (number / 112) + 5 * root
+    return IntArray(127) { ONE[(it + one) % 127] * OTHER[(it + number % 112) % 127] }
+  }
+
+  override fun cellOf(number: Int, root: Int) = 3 * number + root
+
+  private val FIRST = shifted("0110111", 4, 0)
+  private val ONE = shifted("1000000", 4, 0)
+  private val OTHER = shifted("1000000", 1, 0)
+}
+
+// A sequence where each bit follows from a few of the ones before it, as 1 for zero and -1 for one.
+private fun shifted(first: String, vararg taps: Int): IntArray {
+  val bits = bitsOf(first).copyOf((1 shl first.length) - 1)
+  for (n in first.length until bits.size) bits[n] = taps.sumOf { bits[n - first.length + it] } % 2
+  return IntArray(bits.size) { 1 - 2 * bits[it] }
+}
+
+// The masts of 4G and 5G.
+class Cells(override val group: String, private val signals: CellSignals) : Detector {
+  private class Peak(val offset: Int, val root: Int, val at: Int, val match: Double)
+
+  // The first signal, made for one of the roots and shifted to a possible carrier, ready to compare with
+  private inner class Wanted(val offset: Int, val root: Int) {
+    val spectrum = spectrumFor(turned(symbolOf(signals.first(root), signals.tones)) { 2 * PI * offset * it / CELL_RATE })
+  }
+
+  private val fourier = Fourier(CELL_SEARCH)
+  private val symbol = Fourier(CELL_SYMBOL)
+  private val wanted = signals.offsets.flatMap { offset -> List(3) { Wanted(offset, it) } }
 
   override fun detect(capture: Capture): List<Sighting> {
     val peaks = search(capture.wave)
     val best = peaks.maxBy { it.match }
-    return peaks.filter { it.offset == best.offset && it.match > LTE_FIRST_MATCH }.mapNotNull { sightingOf(it, capture) }
+    return peaks.filter { it.offset == best.offset }.mapNotNull { sightingOf(it, capture) }
   }
 
   private fun sightingOf(peak: Peak, capture: Capture): Sighting? {
@@ -39,57 +114,59 @@ class Masts4G(override val group: String) : Detector {
     val hz = capture.hz + peak.offset
     val band = if (hz < 790_000_000) "28 (700 MHz)" else if (hz < 900_000_000) "20 (800 MHz)" else "8 (900 MHz)"
     val power = spectrumOf(capture.wave, 256).powerAt(peak.offset.toDouble(), 900_000.0)
-    return Sighting("$hz $cell", "Cell $cell", megahertz(hz), capture.level(power), mapOf("Band" to band))
+    return Sighting("$hz $cell", "Cell $cell", megahertz(hz), capture.level(power), mapOf("Band" to signals.prefix + band))
   }
 
-  private fun spectrumFor(wave: Wave) = Wave(wave.i.copyOf(LTE_SEARCH), wave.q.copyOf(LTE_SEARCH), wave.rate).also { fourier.forward(it.i, it.q) }
+  private fun spectrumFor(wave: Wave) = Wave(wave.i.copyOf(CELL_SEARCH), wave.q.copyOf(CELL_SEARCH), wave.rate).also { fourier.forward(it.i, it.q) }
 
   // The best match for every carrier and root, added up over a few repeats.
   private fun search(wave: Wave): List<Peak> {
-    val totals = wanted.map { FloatArray(LTE_HALF_FRAME) }
-    for (repeat in 0 until LTE_REPEATS) {
-      val part = wave.part(repeat * LTE_HALF_FRAME, (repeat + 1) * LTE_HALF_FRAME + LTE_SYMBOL)
-      val energy = sumsOf(FloatArray(part.size) { part.i[it] * part.i[it] + part.q[it] * part.q[it] })
-      val spectrum = spectrumFor(part)
-      for (n in wanted.indices) addMatches(spectrum, wanted[n].spectrum, energy, totals[n])
+    val totals = wanted.map { FloatArray(signals.period) }
+    for (from in 0 until signals.repeats * signals.period step signals.period) {
+      for (start in 0 until signals.period step CELL_STEP) {
+        val count = minOf(CELL_STEP, signals.period - start)
+        val part = wave.part(from + start, from + start + count + CELL_SYMBOL)
+        val energy = sumsOf(FloatArray(part.size) { part.i[it] * part.i[it] + part.q[it] * part.q[it] })
+        val spectrum = spectrumFor(part)
+        for (n in wanted.indices) addMatches(spectrum, wanted[n].spectrum, energy, totals[n], start, count)
+      }
     }
     return wanted.zip(totals) { it, total ->
       val at = total.indices.maxBy { total[it] }
-      Peak(it.offset, it.root, at, total[at].toDouble() / LTE_REPEATS)
+      Peak(it.offset, it.root, at, total[at].toDouble() / signals.repeats)
     }
   }
 
   // Multiplying two spectra and going back compares them at every starting point at once.
-  private fun addMatches(one: Wave, other: Wave, energy: DoubleArray, total: FloatArray) {
-    val i = FloatArray(LTE_SEARCH) { one.i[it] * other.i[it] + one.q[it] * other.q[it] }
-    val q = FloatArray(LTE_SEARCH) { one.q[it] * other.i[it] - one.i[it] * other.q[it] }
+  private fun addMatches(one: Wave, other: Wave, energy: DoubleArray, total: FloatArray, start: Int, count: Int) {
+    val i = FloatArray(CELL_SEARCH) { one.i[it] * other.i[it] + one.q[it] * other.q[it] }
+    val q = FloatArray(CELL_SEARCH) { one.q[it] * other.i[it] - one.i[it] * other.q[it] }
     fourier.backward(i, q)
-    val scale = 1f / LTE_SEARCH / LTE_SEARCH
-    for (n in total.indices) {
-      total[n] = total[n] + (i[n] * i[n] + q[n] * q[n]) * scale / (energy[n + LTE_SYMBOL] - energy[n] + 1e-9).toFloat()
+    val scale = 1f / CELL_SEARCH / CELL_SEARCH
+    for (n in 0 until count) {
+      total[start + n] += (i[n] * i[n] + q[n] * q[n]) * scale / (energy[n + CELL_SYMBOL] - energy[n] + 1e-9).toFloat()
     }
   }
 
   private fun cellNumber(peak: Peak, wave: Wave): Int? {
-    val first = lteFirst(LTE_ROOTS[peak.root])
-    val scores = DoubleArray(2 * 168)  // Each number twice, as the second signal differs between halves of a frame
-    for (repeat in 0 until LTE_REPEATS) {
-      val at = peak.at + repeat * LTE_HALF_FRAME
-      if (at < LTE_BACK || at + LTE_SYMBOL > wave.size) continue
+    val first = signals.first(peak.root)
+    val scores = DoubleArray(CELL_ROOM)
+    for (repeat in 0 until signals.repeats) {
+      val at = peak.at + repeat * signals.period
+      if (at + signals.gap < 0 || maxOf(at, at + signals.gap) + CELL_SYMBOL > wave.size) continue
       val known = tonesAt(wave, at, peak.offset)
-      val unknown = tonesAt(wave, at - LTE_BACK, peak.offset)
-      for (n in scores.indices) {
-        scores[n] += agreement(known, unknown, first, lteSecond(n / 2, peak.root, (n + repeat) % 2)) / LTE_REPEATS
-      }
+      val unknown = tonesAt(wave, at + signals.gap, peak.offset)
+      for (n in scores.indices) scores[n] += agreement(known, unknown, first, signals.second(n, peak.root, repeat)) / signals.repeats
     }
     val best = scores.indices.maxBy { scores[it] }
-    return if (scores[best] < LTE_SECOND_MATCH) null else 3 * (best / 2) + peak.root
+    return if (peak.match + scores[best] < CELL_SURE) null else signals.cellOf(best, peak.root)
   }
 
   private fun tonesAt(wave: Wave, start: Int, offset: Int): Wave {
-    val part = turned(wave.part(start, start + LTE_SYMBOL)) { -2 * PI * (offset.toLong() * (start + it) % LTE_RATE) / LTE_RATE }
+    val part = turned(wave.part(start, start + CELL_SYMBOL)) { -2 * PI * (offset.toLong() * (start + it) % CELL_RATE) / CELL_RATE }
     symbol.forward(part.i, part.q)
-    return Wave(FloatArray(62) { part.i[lteBin(it)] }, FloatArray(62) { part.q[lteBin(it)] }, wave.rate)
+    val bins = signals.tones.map { it.mod(CELL_SYMBOL) }
+    return Wave(FloatArray(bins.size) { part.i[bins[it]] }, FloatArray(bins.size) { part.q[bins[it]] }, wave.rate)
   }
 
   // The first signal shows what the air did to each tone, which can then be taken out of the second.
@@ -97,7 +174,7 @@ class Masts4G(override val group: String) : Detector {
     var sumI = 0.0
     var sumQ = 0.0
     var total = 0.0
-    for (n in 0 until 62) {
+    for (n in second.indices) {
       val airI = known.i[n] * first.i[n] + known.q[n] * first.q[n]
       val airQ = known.q[n] * first.i[n] - known.i[n] * first.q[n]
       sumI = sumI + second[n] * (unknown.i[n] * airI + unknown.q[n] * airQ)
@@ -108,49 +185,17 @@ class Masts4G(override val group: String) : Detector {
   }
 }
 
-// The 62 tones around the middle one, which is left empty.
-fun lteBin(n: Int) = if (n < 31) LTE_SYMBOL - 31 + n else n - 30
-
-fun lteFirst(root: Int): Wave {
-  val angles = DoubleArray(62) { n -> -PI * root * (if (n < 31) n * (n + 1) else (n + 1) * (n + 2)) / 63 }
-  return Wave(FloatArray(62) { cos(angles[it]).toFloat() }, FloatArray(62) { sin(angles[it]).toFloat() }, 0.0)
-}
-
-fun lteSecond(number: Int, root: Int, half: Int): IntArray {
-  val part = number / 30
-  val row = (number + part * (part + 1) / 2) / 30
-  val mixed = number + row * (row + 1) / 2
-  val early = mixed % 31
-  val late = (early + mixed / 31 + 1) % 31
-  val one = if (half == 0) early else late
-  val other = if (half == 0) late else early
-  return IntArray(62) {
-    val n = it / 2
-    if (it % 2 == 0) LTE_S[(n + one) % 31] * LTE_C[(n + root) % 31]
-    else LTE_S[(n + other) % 31] * LTE_C[(n + root + 3) % 31] * LTE_Z[(n + one % 8) % 31]
+// One moment of a signal made of tones.
+fun symbolOf(sizes: Wave, tones: List<Int>): Wave {
+  val i = FloatArray(CELL_SYMBOL)
+  val q = FloatArray(CELL_SYMBOL)
+  val scale = sqrt(tones.size.toFloat() * CELL_SYMBOL)
+  for ((n, tone) in tones.withIndex()) {
+    i[tone.mod(CELL_SYMBOL)] = sizes.i[n] / scale
+    q[tone.mod(CELL_SYMBOL)] = sizes.q[n] / scale
   }
-}
-
-private val LTE_S = lteSequence(2, 0)
-private val LTE_C = lteSequence(3, 0)
-private val LTE_Z = lteSequence(4, 2, 1, 0)
-
-private fun lteSequence(vararg taps: Int): IntArray {
-  val bits = IntArray(31)
-  bits[4] = 1
-  for (n in 5 until 31) bits[n] = taps.sumOf { bits[n - 5 + it] } % 2
-  return IntArray(31) { 1 - 2 * bits[it] }
-}
-
-fun lteSymbol(tones: Wave): Wave {
-  val i = FloatArray(LTE_SYMBOL)
-  val q = FloatArray(LTE_SYMBOL)
-  for (n in 0 until 62) {
-    i[lteBin(n)] = tones.i[n] / sqrt(62f * LTE_SYMBOL)
-    q[lteBin(n)] = tones.q[n] / sqrt(62f * LTE_SYMBOL)
-  }
-  Fourier(LTE_SYMBOL).backward(i, q)
-  return Wave(i, q, LTE_RATE.toDouble())
+  Fourier(CELL_SYMBOL).backward(i, q)
+  return Wave(i, q, CELL_RATE.toDouble())
 }
 
 const val GSM_RATE = 2_166_667

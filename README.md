@@ -29,12 +29,13 @@ It is made for Europe and needs Android 17.
 | Smart meters | 868.95 | what it measures, maker, number |
 | Z-Wave | 868.4 | home and node number |
 | Remotes and sensors | 433, 868 | modulation, pulse length |
+| 5G masts | 758 – 821, 925 – 960 | cell number, band |
 | 4G masts | 758 – 821, 925 – 960 | cell number, band |
 | 2G masts | 921 – 960 | channel, colour code |
 | FM radio | 87.5 – 108 | station name, programme type, stereo |
 
-Left out: DECT and 5G above 1766 MHz, which the dongle cannot reach; and digital radio and television, which are broadcasts and
-not devices.
+Left out: DECT and the faster 5G bands, which the dongle cannot reach (it stops at 1766 MHz); and digital radio and television,
+which are broadcasts and not devices.
 
 ## What the phone finds
 
@@ -61,6 +62,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 * Real recordings of TETRA, DMR, FM radio with names, 2G, LoRa, ships, aircraft and smart meters all read right.
 * Data and bare carriers from real recordings are not mistaken for speech. One digital kind, narrow NXDN, still passes as
   analogue.
+* 5G reads right on signals made by [another 5G library](https://pypi.org/project/py3gpp/), not yet on a real mast.
 * 4G, Z-Wave and privacy tones are only tested on imitations made by our own tests.
 * Remotes and sensors are known by the shape of their signal only, and the app says so.
 
@@ -71,14 +73,14 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | File | Purpose | Lines of code |
 |---|---|---|
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
-| `Scanner.kt` | where to listen, for what, and going round | 144 |
+| `Scanner.kt` | where to listen, for what, and going round | 145 |
 | `Devices.kt` | what was heard lately | 56 |
-| `Maths.kt` | samples, filters, spectrum, checksums and error correction | 343 |
+| `Maths.kt` | samples, filters, spectrum, checksums and error correction | 345 |
 | `Voice.kt` | walkie-talkies, airband and sound | 204 |
 | `Broadcast.kt` | FM radio | 83 |
 | `Traffic.kt` | aircraft and ships | 162 |
-| `ShortRange.kt` | smart meters, Z-Wave, LoRa, remotes and sensors | 280 |
-| `Masts.kt` | 4G, 2G and TETRA | 308 |
+| `ShortRange.kt` | smart meters, Z-Wave, LoRa, remotes and sensors | 281 |
+| `Masts.kt` | 5G, 4G, 2G and TETRA | 353 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 290 |
 
 `android/app/src/main/kotlin/detector/app`, the app:
@@ -90,7 +92,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `RadioSource.kt` | the dongle, over USB | 177 |
 | `WifiSource.kt` | Wi-Fi | 113 |
 | `BluetoothSource.kt` | Bluetooth | 87 |
-| **Total** | | **2,836** |
+| **Total** | | **2,885** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

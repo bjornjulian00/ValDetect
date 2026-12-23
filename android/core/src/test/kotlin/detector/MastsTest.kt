@@ -47,40 +47,57 @@ class MastsTest {
     assertEquals("3", found.facts["Mast colour code"])
   }
 
-  // Random data on 72 tones, with the two signals in their places.
-  private fun cell(number: Int, seed: Long): Wave {
+  // Random data, with the two signals where the standard puts them: moments 5 and 6 of a half frame for 4G, and 2 and 4 for 5G.
+  private fun cell(signals: CellSignals, number: Int, seed: Long): Wave {
     val random = Random(seed)
-    val i = FloatArray(LTE_HALF_FRAME * 5)
+    val size = signals.tones.size
+    fun data() = FloatArray(size) { if (random.nextBoolean()) 0.7f else -0.7f }
+    val i = FloatArray(Lte.period * 9)
     val q = FloatArray(i.size)
-    for (half in 0 until 5) {
-      for (slot in 0 until 10) {
-        var at = half * LTE_HALF_FRAME + slot * 960
-        for (n in 0 until 7) {
-          val prefix = if (n == 0) 10 else 9
-          var tones = Wave(FloatArray(62) { if (random.nextBoolean()) 0.7f else -0.7f }, FloatArray(62) { if (random.nextBoolean()) 0.7f else -0.7f }, 0.0)
-          if (slot == 0 && n == 6) tones = lteFirst(LTE_ROOTS[number % 3])
-          if (slot == 0 && n == 5) tones = lteSecond(number / 3, number % 3, half % 2).let { s -> Wave(FloatArray(62) { s[it].toFloat() }, FloatArray(62), 0.0) }
-          val sent = lteSymbol(tones)
-          for (k in 0 until prefix + LTE_SYMBOL) {
-            i[at + k] = sent.i[(k + LTE_SYMBOL - prefix) % LTE_SYMBOL] * 11f
-            q[at + k] = sent.q[(k + LTE_SYMBOL - prefix) % LTE_SYMBOL] * 11f
-          }
-          at = at + prefix + LTE_SYMBOL
-        }
+    for (moment in 0 until 9 * 70) {
+      val at = moment / 7 * 960 + moment % 7 * 137 + if (moment % 7 == 0) 0 else 1
+      val repeat = moment / (signals.period / 960 * 7)
+      val place = moment % (signals.period / 960 * 7)
+      val tones = when {
+        signals == Lte && place == 6 || signals == Nr && place == 2 -> signals.first(number % 3)
+        signals == Lte && place == 5 -> second(Lte, number / 3 * 2, number % 3, repeat)
+        signals == Nr && place == 4 -> second(Nr, number / 3, number % 3, repeat)
+        else -> Wave(data(), data(), 0.0)
+      }
+      val sent = symbolOf(tones, signals.tones)
+      val prefix = if (moment % 7 == 0) 10 else 9
+      for (k in 0 until prefix + CELL_SYMBOL) {
+        i[at + k] = sent.i[(k + CELL_SYMBOL - prefix) % CELL_SYMBOL] * 11f
+        q[at + k] = sent.q[(k + CELL_SYMBOL - prefix) % CELL_SYMBOL] * 11f
       }
     }
-    return Wave(i, q, LTE_RATE.toDouble())
+    return Wave(i, q, CELL_RATE.toDouble())
   }
+
+  private fun second(signals: CellSignals, number: Int, root: Int, repeat: Int) =
+    signals.second(number, root, repeat).let { s -> Wave(FloatArray(s.size) { s[it].toFloat() }, FloatArray(s.size), 0.0) }
 
   @Test
   fun finds4G() {
-    val air = Air(806_400_000, LTE_RATE, 0.03)
-    air.add(cell(301, 1), 806_000_800, -30.0, 0.0013)
-    air.add(cell(77, 2), 806_000_800, -33.0, 0.0031)
-    val found = Masts4G("4G masts").detect(air.capture())
+    val air = Air(806_500_000, CELL_RATE, 0.042)
+    air.add(cell(Lte, 301, 1), 806_000_800, -30.0, 0.0013)
+    air.add(cell(Lte, 77, 2), 806_000_800, -33.0, 0.0031)
+    val found = Cells("4G masts", Lte).detect(air.capture())
     assertEquals(setOf("Cell 301", "Cell 77"), found.map { it.name }.toSet())
     assertEquals("806 MHz", found[0].where)
     assertEquals("20 (800 MHz)", found[0].facts["Band"])
+    assertEquals(0, Cells("5G masts", Nr).detect(air.capture()).size)
+  }
+
+  @Test
+  fun finds5G() {
+    val air = Air(763_300_000, CELL_RATE, 0.042)
+    air.add(cell(Nr, 1007, 1), 763_350_600, -30.0, 0.0013)
+    val found = Cells("5G masts", Nr).detect(air.capture()).single()
+    assertEquals("Cell 1007", found.name)
+    assertEquals("763.35 MHz", found.where)
+    assertEquals("n28 (700 MHz)", found.facts["Band"])
+    assertEquals(0, Cells("4G masts", Lte).detect(air.capture()).size)
   }
 
   private val tetra = Tetra("TETRA", channelsFrom(390_012_500, 394_987_500, 25_000))

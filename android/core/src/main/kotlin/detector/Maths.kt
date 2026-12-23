@@ -289,6 +289,8 @@ inline fun <T : Any> messagesIn(places: Int, length: Int, read: (Int) -> T?): Li
 
 fun numberFrom(bits: IntArray, start: Int, count: Int) = (start until start + count).fold(0) { number, n -> number * 2 + bits[n] }
 
+fun bitsOf(text: String) = IntArray(text.length) { text[it] - '0' }
+
 fun bitsOf(number: Long, count: Int) = IntArray(count) { ((number shr (count - 1 - it)) and 1).toInt() }
 
 fun bitsOf(bytes: List<Int>) = bytes.flatMap { bitsOf(it.toLong(), 8).toList() }.toIntArray()

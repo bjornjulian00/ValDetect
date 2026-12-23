@@ -65,8 +65,6 @@ fun hold(symbols: List<Double>, samples: Int, filter: FloatArray): DoubleArray {
   return smooth(held, filter).map { it.toDouble() }.toDoubleArray()
 }
 
-fun bitsOf(text: String) = IntArray(text.length) { text[it] - '0' }
-
 fun randomBits(count: Int, seed: Long): IntArray {
   val random = Random(seed)
   return IntArray(count) { random.nextInt(2) }
