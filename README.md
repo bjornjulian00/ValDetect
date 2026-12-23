@@ -62,10 +62,12 @@ that work at 125 kHz, such as HID Prox and EM4100.
 
 ## Install
 
-1. Open the newest [build of main](https://github.com/bjornjulian00/devicedetector/actions/workflows/android.yml?query=branch%3Amain),
-   download `DeviceDetector` and unzip it.
-2. Open `app-release.apk` on the phone. Remove the previous build first, because each one is signed with its own key.
+1. Get [Obtainium](https://github.com/ImranR98/Obtainium), which installs the app and keeps it up to date.
+2. Add `https://github.com/bjornjulian00/DeviceDetector` in it.
 3. Plug the dongle in and allow the app to use it.
+
+Every change to the app on `main` becomes a [release](https://github.com/bjornjulian00/DeviceDetector/releases), signed with the
+keystore in the `release` environment of this repository.
 
 ## Tested
 

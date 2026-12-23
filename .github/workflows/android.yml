@@ -2,6 +2,7 @@ name: Android
 on:
   push:
     paths: ["android/**", ".github/workflows/android.yml"]
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
   build:
@@ -19,3 +20,27 @@ jobs:
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/pictures
+
+  # Apart from the build, so that only these few lines ever see the signing key.
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v5
+        with: { name: DeviceDetector }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          PATH="$PATH:$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          echo "$KEYSTORE" | base64 -d > keystore
+          apksigner sign --ks keystore --ks-pass env:KEYSTORE_PASSWORD --out DeviceDetector.apk outputs/apk/release/app-release.apk
+          last=$(git describe --tags --abbrev=0 || echo HEAD~10)  # No tag yet at the first release
+          gh release create "1.$GITHUB_RUN_NUMBER" DeviceDetector.apk --target "$GITHUB_SHA" \
+            --notes "$(git log --no-merges --format='* %s' "$last..")"
