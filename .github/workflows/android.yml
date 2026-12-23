@@ -12,6 +12,10 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
-      - run: ./gradlew :core:test :app:assembleDebug
+      - run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v5
-        with: { name: DeviceDetector, path: android/app/build/outputs/apk/debug/app-debug.apk }
+        with:
+          name: DeviceDetector
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/pictures

@@ -20,6 +20,7 @@ android {
   }
 
   buildFeatures { compose = true }
+  testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -27,4 +28,9 @@ dependencies {
   implementation(platform("androidx.compose:compose-bom:2026.11.01"))
   implementation("androidx.compose.material3:material3")
   implementation("androidx.activity:activity-compose:1.13.1")
+  testImplementation("junit:junit:4.13.2")
+  testImplementation("org.robolectric:robolectric:4.18.1")
+  testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.82.0")
 }
+
+tasks.withType<Test> { systemProperty("roborazzi.test.record", "true") }
