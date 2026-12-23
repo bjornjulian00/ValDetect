@@ -42,10 +42,14 @@ which are broadcasts and not devices.
 
 ## Install
 
-1. Open the newest [build of main](https://github.com/bjornjulian00/devicedetector/actions/workflows/android.yml?query=branch%3Amain),
-   download `DeviceDetector` and unzip it.
-2. Open `app-debug.apk` on the phone. Remove the previous build first, because each one is signed with its own key.
-3. Plug the dongle in and allow the app to use it.
+1. Get [Obtainium](https://github.com/ImranR98/Obtainium), which installs the app and keeps it up to date.
+2. This repository is private, so [make a token](https://github.com/settings/personal-access-tokens/new?name=Obtainium&target_name=bjornjulian00&expires_in=366&contents=read)
+   that can read only this repository, and paste it in Obtainium's settings.
+3. Add `https://github.com/bjornjulian00/DeviceDetector` in Obtainium.
+4. Plug the dongle in and allow the app to use it.
+
+Every change to the app on `main` becomes a [release](https://github.com/bjornjulian00/DeviceDetector/releases). It is signed with
+the key in the repository secret `SIGNING_KEY`, because Android only updates an app when the key stays the same.
 
 ## Tested
 

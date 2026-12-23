@@ -15,8 +15,8 @@ android {
     applicationId = "nl.devicedetector"
     minSdk = 36
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+    versionName = "1.$versionCode"
   }
 
   buildFeatures { compose = true }
