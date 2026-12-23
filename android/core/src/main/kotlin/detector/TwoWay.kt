@@ -1,6 +1,7 @@
 package detector
 
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 const val TWO_WAY_RATE = 2_304_000
 const val NARROW_SHRINK = 48     // Leaves 48,000 samples a second
@@ -8,6 +9,10 @@ const val VOICE_WIDTH = 12_500.0
 const val DMR_SYMBOL = 10        // Samples in each symbol
 const val DMR_SYNC_SYMBOLS = 24
 const val SURE = 0.9             // How closely a known pattern has to match, out of 1
+const val FM_SWING = 0.35        // FM is always as strong, so anything that swings more is something else
+const val BARE_CARRIER = 0.9
+const val EVEN_SWING = 0.2
+const val TALK_BLOCK = 960        // A fiftieth of a second
 
 // Inaudible tones that radios send so that a group only hears itself.
 val PRIVACY_TONES = doubleArrayOf(
@@ -34,21 +39,47 @@ val DMR_SYNCS = listOf(
 class TwoWay(override val group: String, private val channels: List<Channel>) : Detector {
   override fun detect(capture: Capture): List<Sighting> {
     val spectrum = spectrumOf(capture.wave, 4096)
-    return activeChannels(spectrum, capture, channels, VOICE_WIDTH).map { sightingOn(it, capture) }
+    return activeChannels(spectrum, capture, channels, VOICE_WIDTH).mapNotNull { sightingOn(it, capture) }
   }
 
-  private fun sightingOn(channel: Channel, capture: Capture): Sighting {
-    val narrow = smooth(channel(capture.wave, capture.offsetOf(channel.hz), 2 * VOICE_WIDTH, NARROW_SHRINK),
-      lowPass(VOICE_WIDTH / 2, 48_000.0, 65))
+  private fun sightingOn(channel: Channel, capture: Capture): Sighting? {
+    val wide = channel(capture.wave, capture.offsetOf(channel.hz), 2 * VOICE_WIDTH, NARROW_SHRINK)
+    val narrow = smooth(wide, lowPass(VOICE_WIDTH / 2, wide.rate, 65))
     val sound = frequencyOf(narrow)
     val sighting = Sighting(channel.name, channel.name, megahertz(channel.hz), capture.level(loudestPower(narrow)))
     val digital = findDmr(sound)
-    sighting.facts["Type"] = if (digital.isEmpty()) "Analogue FM" else "Digital (DMR)"
-    sighting.facts.putAll(digital)
-    if (digital.isNotEmpty()) return sighting
-    sighting.facts["Privacy tone"] = findTone(sound)
+    if (digital.isNotEmpty()) {
+      sighting.facts["Type"] = "Digital (DMR)"
+      sighting.facts.putAll(digital)
+      return sighting
+    }
+    if (swingOf(narrow) > FM_SWING || carrierShare(wide, VOICE_WIDTH) > BARE_CARRIER) return null
+    val spoken = whileLoud(sound, strengthOf(narrow))
+    val tone = findTone(spoken)
+    if (tone == "None" && isEven(spoken)) {
+      sighting.facts["Type"] = "Digital, not DMR"
+      return sighting
+    }
+    sighting.facts["Type"] = "Analogue FM"
+    sighting.facts["Privacy tone"] = tone
     sighting.station = Station(channel.hz, Sound.NARROW_FM)
     return sighting
+  }
+
+  // Data keeps swinging just as far, while speech rises and falls with every word.
+  private fun isEven(sound: FloatArray): Boolean {
+    val swings = blocksOf(sound).map { block -> sqrt(block.sumOf { it.toDouble() * it } / TALK_BLOCK).toFloat() }
+    return spreadOf(swings.toFloatArray()) < EVEN_SWING
+  }
+
+  // Leaves out the noise from before the button was pressed and after it was let go.
+  private fun whileLoud(sound: FloatArray, strength: FloatArray): FloatArray {
+    val levels = blocksOf(strength).map { it.average() }
+    return blocksOf(sound).filterIndexed { n, _ -> levels[n] > levels.max() / 2 }.flatMap { it.toList() }.toFloatArray()
+  }
+
+  private fun blocksOf(samples: FloatArray): List<FloatArray> {
+    return List(samples.size / TALK_BLOCK) { samples.copyOfRange(it * TALK_BLOCK, (it + 1) * TALK_BLOCK) }
   }
 
   private fun findTone(sound: FloatArray): String {

@@ -54,6 +54,17 @@ class TwoWayTest {
   }
 
   @Test
+  fun knowsDataAndWhistlesFromSpeech() {
+    val air = Air(446_100_000, TWO_WAY_RATE, 0.5)
+    air.add(dmr(0x123456789ABC, 7), 446_043_750, -30.0)
+    air.add(transmitFm(DoubleArray(48_000), 48_000.0), 446_106_250, -30.0)
+    val found = detector.detect(air.capture()).single()
+    assertEquals("Channel 4", found.name)
+    assertEquals("Digital, not DMR", found.facts["Type"])
+    assertEquals(null, found.station)
+  }
+
+  @Test
   fun hearsNothingInEmptyAir() {
     assertEquals(0, detector.detect(Air(446_100_000, TWO_WAY_RATE, 0.5).capture()).size)
   }

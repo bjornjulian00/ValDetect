@@ -15,18 +15,25 @@ class LoraChannel(val hz: Int, val width: Int)
 
 class Lora(override val group: String, private val channels: List<LoraChannel>) : Detector {
   override fun detect(capture: Capture): List<Sighting> {
-    val found = LinkedHashMap<String, Sighting>()
-    for (channel in channels) {
-      val wave = channel(capture.wave, capture.offsetOf(channel.hz), channel.width.toDouble(), (capture.wave.rate / channel.width).toInt())
-      val best = (7..12).mapNotNull { Sweeps(wave, it).findStart() }.maxByOrNull { it.purity } ?: continue
-      val network = networkFrom(best.sync)
-      val sighting = Sighting("${channel.hz} ${best.factor} ${best.sync}", network, megahertz(channel.hz), capture.level(best.power))
-      sighting.facts["Spreading factor"] = "SF" + best.factor
-      sighting.facts["Bandwidth"] = "${channel.width / 1000} kHz"
-      sighting.facts["Network word"] = "0x%02X".format(best.sync)
-      found[sighting.key] = sighting
-    }
-    return found.values.toList()
+    val inRange = channels.filter { abs(capture.offsetOf(it.hz)) < capture.wave.rate * 0.45 }
+    return inRange.groupBy { it.hz }.mapNotNull { (_, widths) -> sightingOn(widths, capture) }
+  }
+
+  // A sweep twice as wide and four times as long climbs just as fast, so one signal can match both. The narrow one then
+  // still sees a clean part of it, while the wide one sees at most a quarter of a narrow signal.
+  private fun sightingOn(channels: List<LoraChannel>, capture: Capture): Sighting? {
+    val (channel, best) = channels.flatMap { channel -> startsOn(channel, capture).map { channel to it } }.maxByOrNull { (channel, start) -> start.purity * channel.width } ?: return null
+    val sighting = Sighting("${channel.hz} ${best.factor} ${best.sync}", networkFrom(best.sync), megahertz(channel.hz), capture.level(best.power))
+    sighting.facts["Spreading factor"] = "SF" + best.factor
+    sighting.facts["Bandwidth"] = "${channel.width / 1000} kHz"
+    sighting.facts["Network word"] = "0x%02X".format(best.sync)
+    return sighting
+  }
+
+  private fun startsOn(channel: LoraChannel, capture: Capture): List<LoraStart> {
+    val shrink = (capture.wave.rate / channel.width).toInt()
+    val wave = channel(capture.wave, capture.offsetOf(channel.hz), channel.width.toDouble(), shrink)
+    return (7..12).mapNotNull { Sweeps(wave, it).findStart() }
   }
 
   private fun networkFrom(sync: Int): String {

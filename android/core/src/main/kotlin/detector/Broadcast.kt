@@ -16,6 +16,7 @@ const val RDS_BIT = 16
 
 val RDS_OFFSETS = intArrayOf(0x0fc, 0x198, 0x168, 0x1b4)  // Added to the check bits, so each of the four blocks is known by its place
 const val RDS_OTHER_THIRD = 0x350
+const val NOT_YET = '\u0000'
 
 val PROGRAMMES = listOf("", "News", "Current affairs", "Information", "Sport", "Education", "Drama", "Culture", "Science",
   "Varied", "Pop", "Rock", "Easy listening", "Light classical", "Serious classical", "Other music", "Weather", "Finance",
@@ -92,13 +93,13 @@ class Broadcast(override val group: String, private val channels: List<Channel>)
       if (second shr 12 == 0) addLetters(hz, second and 3, numberFrom(bits, start + 78, 16))
       start = start + 104
     }
-    val name = names[hz]?.concatToString()?.trim()
-    if (!name.isNullOrEmpty()) facts["Name"] = name
+    val name = names[hz] ?: return facts
+    if (NOT_YET !in name && name.any { it != ' ' }) facts["Name"] = name.concatToString().trim()
     return facts
   }
 
   private fun addLetters(hz: Int, place: Int, letters: Int) {
-    val name = names.getOrPut(hz) { CharArray(8) { ' ' } }
+    val name = names.getOrPut(hz) { CharArray(8) { NOT_YET } }
     val pair = listOf(letters shr 8, letters and 0xff)
     if (pair.any { it !in 32..126 }) return
     name[2 * place] = pair[0].toChar()

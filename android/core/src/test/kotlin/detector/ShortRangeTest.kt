@@ -67,6 +67,15 @@ class ShortRangeTest {
   }
 
   @Test
+  fun listsEachSignalOnce() {
+    val air = Air(868_950_000, 2_000_000, 1.0)
+    air.add(lora(10, 250_000, 0x12), 869_525_000, -15.0, 0.1)
+    val capture = air.capture()
+    val stop = STOPS.first { it.hz == 868_950_000 }
+    assertEquals(listOf("Private LoRa"), stop.detectors.flatMap { it.detect(capture) }.map { it.name })
+  }
+
+  @Test
   fun tellsRemotesFromSensors() {
     val key = randomBits(24, 4).flatMap { if (it == 1) listOf(1, 1, 1, 0) else listOf(1, 0, 0, 0) }
     val remote = Wave(FloatArray(96 * 100) { key[it / 100].toFloat() }, FloatArray(96 * 100), 250_000.0)

@@ -1,33 +1,25 @@
 package detector
 
-import kotlin.math.sqrt
-
 // Pilots and control towers, still on AM.
 
 const val AIRBAND_WIDTH = 6_000.0
+const val AM_CARRIER = 0.6  // Even the loudest sound leaves two thirds of the power in the carrier
+const val AM_SOUND = 0.2    // Below this it is a bare carrier, or too weak to tell
 
 class Airband(override val group: String, private val channels: List<Channel>) : Detector {
   override fun detect(capture: Capture): List<Sighting> {
     val spectrum = spectrumOf(capture.wave, 4096)
-    return activeChannels(spectrum, capture, channels, AIRBAND_WIDTH).map { sightingOn(it, capture) }
+    return activeChannels(spectrum, capture, channels, AIRBAND_WIDTH).mapNotNull { sightingOn(it, capture) }
   }
 
-  private fun sightingOn(channel: Channel, capture: Capture): Sighting {
-    val wave = smooth(channel(capture.wave, capture.offsetOf(channel.hz), 2 * AIRBAND_WIDTH, NARROW_SHRINK),
-      lowPass(AIRBAND_WIDTH / 2, 48_000.0, 129))
+  private fun sightingOn(channel: Channel, capture: Capture): Sighting? {
+    val wide = channel(capture.wave, capture.offsetOf(channel.hz), 2 * AIRBAND_WIDTH, NARROW_SHRINK)
+    if (carrierShare(wide, AIRBAND_WIDTH) < AM_CARRIER) return null
+    val wave = smooth(wide, lowPass(AIRBAND_WIDTH / 2, wide.rate, 129))
+    if (swingOf(wave) < AM_SOUND) return null
     val sighting = Sighting(channel.name, channel.name, "AM", capture.level(loudestPower(wave)))
-    sighting.facts["Signal"] = if (depthOf(wave) > 0.15) "Voice" else "Carrier, nobody talking"
     sighting.station = Station(channel.hz, Sound.AM)
     return sighting
-  }
-
-  // How much the strength swings around its average, which is what carries the sound.
-  private fun depthOf(wave: Wave): Double {
-    val strength = strengthOf(wave)
-    val average = strength.average()
-    var squares = 0.0
-    for (value in strength) squares = squares + (value - average) * (value - average)
-    return sqrt(squares / strength.size) / average
   }
 }
 

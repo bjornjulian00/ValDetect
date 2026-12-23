@@ -11,7 +11,9 @@ const val BURST_STEP = 50_000
 const val BURST_BLOCK = 128        // Half a millisecond
 const val BURST_LOUD = 15.0        // Times louder than the quiet
 const val BURST_GAP = 40           // Blocks of quiet that end a burst
+const val GHOST = 10.0             // Times weaker than the signal it comes from
 const val BURST_SHORTEST = 6       // Blocks
+val PULSE_MICROS = 100..3_000      // Remotes and sensors all send in this range, while LoRa, speech and bare carriers do not
 
 class Bursts(override val group: String, private val bands: List<IntRange>, private val leaveOut: List<IntRange>) : Detector {
   private class Burst(val hz: Int, val start: Int, val end: Int, val power: Double)
@@ -19,7 +21,7 @@ class Bursts(override val group: String, private val bands: List<IntRange>, priv
   override fun detect(capture: Capture): List<Sighting> {
     val band = bands.first { capture.hz in it }
     val bursts = (band step BURST_STEP).flatMap { burstsAt(it, capture) }
-    val loudest = bursts.filter { burst -> bursts.none { overlaps(it, burst) && it.power > burst.power } }
+    val loudest = bursts.filter { burst -> bursts.none { overlaps(it, burst) && it.power > burst.power || isGhost(burst, it) } }
     return loudest.mapNotNull { burst -> describe(burst, middleOf(bursts.filter { overlaps(it, burst) }), capture) }.groupBy { it.key }.map { (_, same) ->
       same.first().also { it.facts["Bursts"] = "${same.size} in a row" }
     }
@@ -27,6 +29,11 @@ class Bursts(override val group: String, private val bands: List<IntRange>, priv
 
   private fun overlaps(one: Burst, other: Burst): Boolean {
     return one.start < other.end && other.start < one.end && abs(one.hz - other.hz) <= 4 * BURST_STEP
+  }
+
+  // A signal too strong for the dongle also turns up weaker in other places, at the same moment.
+  private fun isGhost(burst: Burst, other: Burst): Boolean {
+    return burst.start < other.end && other.start < burst.end && other.power > GHOST * burst.power
   }
 
   private fun middleOf(parts: List<Burst>): Int {
@@ -76,10 +83,12 @@ class Bursts(override val group: String, private val bands: List<IntRange>, priv
     val pulse = if (switches) shortestRun(strength, half) else shortestRun(sound, (low + high) / 2)
     val rounded = Math.round(hz / 20_000.0).toInt() * 20_000
     val name = if (switches) "Remote or sensor" else "Sensor"
-    val micros = Math.round(pulse * 1e6 / wave.rate / 100) * 100
+    val micros = (Math.round(pulse * 1e6 / wave.rate / 100) * 100).toInt()
+    if (micros !in PULSE_MICROS) return null
     val sighting = Sighting("$rounded $switches $micros", name, megahertz(rounded), capture.level(burst.power))
     sighting.facts["Sends by"] = if (switches) "Switching on and off (OOK)" else "Shifting frequency (FSK)"
-    sighting.facts["Shortest pulse"] = if (micros < 100) "Under 100 µs" else "$micros µs"
+    sighting.facts["Shortest pulse"] = "$micros µs"
+    sighting.facts["Known by"] = "The shape of its signal only"
     sighting.facts["Lasts"] = "${Math.round(wave.size * 1000 / wave.rate)} ms"
     return sighting
   }
