@@ -3,29 +3,12 @@
 An Android app that lists the radio devices around you, with an RTL-SDR Blog V4 or V4C dongle and the phone's own radios.
 It is made for Europe and needs Android 17.
 
-## Design
+To install it, add `https://github.com/bjornjulian00/ValDetect` in [Obtainium](https://github.com/ImranR98/Obtainium), which also
+keeps it up to date. Then plug the dongle in and allow the app to use it.
 
-* It listens. The dongle cannot transmit, and Bluetooth stays silent unless you tap "Active scan". There are two exceptions. When
-  Android looks for Wi-Fi networks it also calls out to them, from a random address. And a badge has no power of its own, so on the
-  NFC tab the phone gives it some and asks what it is.
-* It cannot go online, because it does not have the internet permission. A test guards the list of permissions.
-* It logs nothing and writes nothing to disk. A device is forgotten once it has been quiet for a while.
-* Only the tab on the screen listens. Leave the app and every radio stops.
-* Encrypted traffic is never decrypted. You see that it is there, how loud it is, and what it says about itself in the open.
-* What pager messages say is not shown, even when they are not encrypted.
-* The colour of a card says how safe a device is: red is open or broken, amber is weak, green is strong, and blue is a Wi-Fi network
-  with company logins (WPA-Enterprise). A group takes the loudest colour of what is in it. WPS, a second way into a Wi-Fi network,
-  has an orange label of its own.
-* Tap a group to fold it out, and tap a device for its details. The dongle stays with what you open, so the signal graph is quick
-  enough to walk towards a device.
-* "Only new" hides everything found so far, so that whatever turns up next stands out.
-* FM radio, analogue voice channels and analogue microphones can be played out loud. What you may listen to differs per country, so check first.
+## What it finds
 
-## What the dongle finds
-
-On the Radio tab:
-
-| Group | MHz | What you see |
+| With the dongle | MHz | What you see |
 |---|---|---|
 | Aircraft | 1090 | flight, address, altitude, speed, heading |
 | Airband | 118 – 137 | channels in use |
@@ -42,72 +25,57 @@ On the Radio tab:
 | Remotes and sensors | 433, 868 | weather, tyre pressure, alarm sensors, and which remotes always send the same code |
 | Jammers | 433, 868, 1575 | something that drowns out GPS, or alarm sensors and remotes |
 | FM radio | 87.5 – 108 | station name, programme type, stereo |
+| 5G, 4G and 3G masts | 758 – 821, 925 – 960 | cell number, band |
+| 2G masts | 921 – 960 | channel, colour code |
 
-On the Cellular tab, the masts of phone networks:
-
-| Group | MHz | What you see |
-|---|---|---|
-| 5G | 758 – 821, 925 – 960 | cell number, band |
-| 4G | 758 – 821, 925 – 960 | cell number, band |
-| 3G | 925 – 960 | cell number, band |
-| 2G | 921 – 960 | channel, colour code |
-
-Left out: DECT and the faster 5G bands, which the dongle cannot reach (it stops at 1766 MHz); and digital radio and television,
-which are broadcasts and not devices.
-
-## What the phone finds
-
-| Tab | What you see |
+| With the phone | What you see |
 |---|---|
 | Wi-Fi | networks and their access points, with maker, channel, security and how many clients the access point reports |
 | Bluetooth | trackers, smart glasses, drones, headphones, phones, computers and beacons, from what they broadcast |
 | NFC | what kind of badge you hold against the phone, how it is encrypted, and whether it can be copied |
 
-Android allows a Wi-Fi scan every 31 seconds. Turn off "Wi-Fi scan throttling" in its developer options to get one every 5 seconds.
-It does not show which devices are connected to a network. The app never connects or pairs. It only has the permission to connect
-over Bluetooth because Android wants that before an app may ask to turn Bluetooth on or off. "Vulnerable unless patched" is a match
-with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test. A phone cannot see HID iCLASS badges, nor any
-that work at 125 kHz, such as HID Prox and EM4100.
+## Good to know
 
-## Install
+* It listens. The dongle can't transmit, and Bluetooth stays silent unless you tap "Active scan". There are two exceptions: to find
+  Wi-Fi networks Android also calls out to them, from a random address, and a badge only answers once the phone powers it and asks.
+* It can't go online, because it does not have the internet permission. It logs nothing and writes nothing to disk.
+* Only the tab on the screen listens. The dongle stays with what you open, so the signal graph is quick enough to walk towards a device.
+* Encrypted traffic is never decrypted, and what pager messages say is not shown.
+* A red card is open or broken, amber is weak, green is strong, and blue is a Wi-Fi network with company logins. WPS is orange.
+* "Vulnerable unless patched" is a match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test.
+* Android allows a Wi-Fi scan every 31 seconds. Turn off "Wi-Fi scan throttling" in its developer options to get one every 5 seconds.
+* The dongle stops at 1766 MHz, so there is no DECT and no faster 5G. A phone can't see badges at 125 kHz, such as HID Prox.
+* Analogue radio can be played out loud. What you may listen to differs per country, so check first.
 
-1. Get [Obtainium](https://github.com/ImranR98/Obtainium), which installs the app and keeps it up to date.
-2. Add `https://github.com/bjornjulian00/ValDetect` in it.
-3. Plug the dongle in and allow the app to use it.
+## How sure it is
 
-Every change to the app on `main` becomes a [release](https://github.com/bjornjulian00/ValDetect/releases), signed with the
-keystore in the `release` environment of this repository.
+The Wi-Fi and Bluetooth tabs have run on a real phone. The app has not met a real dongle or badge yet.
 
-## Tested
-
-The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio and Cellular tabs have not met a real dongle yet,
-nor the NFC tab a real badge.
-
-* The dongle driver sends the same commands as the maker's own.
-* Real recordings of TETRA, DMR, FM radio with names, 2G, LoRa, ships, aircraft and smart meters all read right.
-* Data and bare carriers from real recordings are not mistaken for speech. One digital kind, narrow NXDN, still passes as
-  analogue.
-* 5G reads right on signals made by [another 5G library](https://pypi.org/project/py3gpp/), and pagers read the same as in
-  [multimon-ng](https://github.com/EliasOenal/multimon-ng) on signals we made. Neither has met a real mast yet.
-* Who calls whom on DMR reads the same as in [DSDcc](https://github.com/f4exb/dsdcc) on signals we made.
-* 3G, 4G, Z-Wave, privacy tones, wireless microphones, jammers and the encryption of TETRA are only tested on imitations we made
-  ourselves.
-* Badges are only tested on the answers in their maker's data sheets.
-* Building controls and 34 kinds of remotes and sensors read the same as in [rtl_433](https://github.com/merbanan/rtl_433), on signals
-  we made and not yet on real ones. Any other remote or sensor is known by the shape of its signal only, and the app says so.
+* Right on real recordings: TETRA, DMR, FM radio, 2G, LoRa, ships, aircraft and smart meters.
+* The same as another decoder on signals we made: remotes, sensors and building controls ([rtl_433](https://github.com/merbanan/rtl_433)),
+  pagers ([multimon-ng](https://github.com/EliasOenal/multimon-ng)), who calls whom on DMR ([DSDcc](https://github.com/f4exb/dsdcc))
+  and 5G ([py3gpp](https://pypi.org/project/py3gpp/)).
+* Only on our own imitations: 3G, 4G, Z-Wave, privacy tones, microphones, jammers, and whether TETRA is encrypted.
 
 ## Files
 
-`android/core/src/main/kotlin/detector`, plain Kotlin without Android:
-
-| File | Purpose | Lines of code |
+| In `src/main/kotlin` | Purpose | Lines of code |
 |---|---|---|
-| `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
-| `Scanner.kt` | where to listen, for what, and going round | 179 |
+| `Screen.kt` | everything you see | 277 |
+| `Glance.kt` | what goes on a card, and in which colour | 45 |
+| `Source.kt` | what the tabs share | 129 |
+| `RadioSource.kt` | the dongle, over USB | 177 |
+| `WifiSource.kt` | Wi-Fi | 113 |
+| `BluetoothSource.kt` | Bluetooth | 96 |
+| `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
+| `NfcSource.kt` | NFC | 71 |
+| `Badges.kt` | what a badge tells a reader | 85 |
 | `Devices.kt` | what was heard lately | 57 |
+| `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
+| `Scanner.kt` | where to listen, for what, and going round | 169 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
-| `Dmr.kt` | digital walkie-talkies | 74 |
 | `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 216 |
+| `Dmr.kt` | digital walkie-talkies | 74 |
 | `Pagers.kt` | pager networks | 91 |
 | `Broadcast.kt` | FM radio | 85 |
 | `Traffic.kt` | aircraft and ships | 164 |
@@ -116,26 +84,12 @@ nor the NFC tab a real badge.
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 221 |
 | `Jammers.kt` | GPS and alarm jammers | 35 |
 | `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 450 |
-| `Badges.kt` | what a badge tells a reader | 85 |
-| `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
-| `Glance.kt` | what goes on a card, and in which colour | 45 |
+| **Total** | | **4,046** |
 
-`android/app/src/main/kotlin/detector/app`, the app:
-
-| File | Purpose | Lines of code |
-|---|---|---|
-| `Screen.kt` | everything you see | 278 |
-| `Source.kt` | what the tabs share | 132 |
-| `RadioSource.kt` | the dongle, over USB | 178 |
-| `WifiSource.kt` | Wi-Fi | 116 |
-| `BluetoothSource.kt` | Bluetooth | 97 |
-| `NfcSource.kt` | NFC | 72 |
-| **Total** | | **4,066** |
-
-To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
+Build it with Gradle: `gradle testDebugUnitTest assembleRelease`.
 
 ## Licence
 
 [GPL-3.0](LICENSE). `Dongle.kt` is based on the [maker's driver](https://github.com/rtlsdrblog/rtl-sdr-blog), and `Formats.kt` and
-part of `ShortRange.kt` on what the people behind [rtl_433](https://github.com/merbanan/rtl_433) worked out. Both are GPL too, so if
-you give the app to someone, give them the source under the same licence.
+part of `ShortRange.kt` on what the people behind rtl_433 worked out. Both are GPL too, so if you give the app to someone, give them
+the source under the same licence.

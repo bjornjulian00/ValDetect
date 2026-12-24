@@ -1,25 +1,16 @@
 name: Android
 on:
   push:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths-ignore: [README.md, LICENSE]
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
-
 jobs:
   build:
-    runs-on: ubuntu-latest
-    defaults: { run: { working-directory: android } }
+    runs-on: ubuntu-latest  # Comes with the newest Java, Gradle and Android tools
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 21 }
-      - uses: gradle/actions/setup-gradle@v5
-      - run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease
-      - uses: actions/upload-artifact@v5
-        with:
-          name: ValDetect
-          path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/pictures
+      - uses: actions/checkout@v7
+      - run: gradle testDebugUnitTest assembleRelease
+      - uses: actions/upload-artifact@v7
+        with: { name: ValDetect, path: build/outputs/apk/release/ValDetect-release.apk }
 
   # Apart from the build, so that only these few lines ever see the signing key.
   release:
@@ -29,9 +20,9 @@ jobs:
     environment: release
     permissions: { contents: write }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with: { name: ValDetect }
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -39,8 +30,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           PATH="$PATH:$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
-          echo "$KEYSTORE" | base64 -d > keystore
-          apksigner sign --ks keystore --ks-pass env:KEYSTORE_PASSWORD --out ValDetect.apk outputs/apk/release/app-release.apk
-          last=$(git describe --tags --abbrev=0 || echo HEAD~10)  # No tag yet at the first release
+          base64 -d <<< "$KEYSTORE" > keystore
+          apksigner sign --ks keystore --ks-pass stdin --out ValDetect.apk ValDetect-release.apk <<< "$KEYSTORE_PASSWORD"
           gh release create "1.$GITHUB_RUN_NUMBER" ValDetect.apk --target "$GITHUB_SHA" \
-            --notes "$(git log --no-merges --format='* %s' "$last..")"
+            --notes "$(git log --no-merges --format='* %s' "$(git describe --tags --abbrev=0)..")"
