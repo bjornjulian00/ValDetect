@@ -28,10 +28,6 @@ android {
   }
 
   buildFeatures { compose = true }
-  testOptions.unitTests {
-    isIncludeAndroidResources = true
-    all { it.maxHeapSize = "3g" }
-  }
 }
 
 dependencies {
@@ -39,7 +35,4 @@ dependencies {
   implementation("androidx.compose.material3:material3")
   implementation("androidx.activity:activity-compose:1.13.1")
   testImplementation(kotlin("test-junit", "2.5.0"))
-  testImplementation("androidx.compose.ui:ui-test-junit4")
-  testImplementation("androidx.test.espresso:espresso-core:3.7.0")  // The one it brings along is too old for Android 17
-  testImplementation("org.robolectric:robolectric:4.19-beta-1")
 }
