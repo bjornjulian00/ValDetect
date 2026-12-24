@@ -12,6 +12,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "DeviceDetector"
+rootProject.name = "ValDetect"
 include(":core")   // The driver and every detector, plain Kotlin so it can be tested without a phone
 include(":app")     // The screen, and the few lines that need Android

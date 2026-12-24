@@ -16,7 +16,7 @@ jobs:
       - run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease
       - uses: actions/upload-artifact@v5
         with:
-          name: DeviceDetector
+          name: ValDetect
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/pictures
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - uses: actions/download-artifact@v5
-        with: { name: DeviceDetector }
+        with: { name: ValDetect }
       - env:
           GH_TOKEN: ${{ github.token }}
           KEYSTORE: ${{ secrets.KEYSTORE }}
@@ -40,7 +40,7 @@ jobs:
         run: |
           PATH="$PATH:$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
           echo "$KEYSTORE" | base64 -d > keystore
-          apksigner sign --ks keystore --ks-pass env:KEYSTORE_PASSWORD --out DeviceDetector.apk outputs/apk/release/app-release.apk
+          apksigner sign --ks keystore --ks-pass env:KEYSTORE_PASSWORD --out ValDetect.apk outputs/apk/release/app-release.apk
           last=$(git describe --tags --abbrev=0 || echo HEAD~10)  # No tag yet at the first release
-          gh release create "1.$GITHUB_RUN_NUMBER" DeviceDetector.apk --target "$GITHUB_SHA" \
+          gh release create "1.$GITHUB_RUN_NUMBER" ValDetect.apk --target "$GITHUB_SHA" \
             --notes "$(git log --no-merges --format='* %s' "$last..")"

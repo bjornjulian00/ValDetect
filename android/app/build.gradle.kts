@@ -12,7 +12,7 @@ android {
   compileSdk { version = release(37) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "nl.devicedetector"
+    applicationId = "nl.valdetect"
     minSdk = 37
     targetSdk = 37
     versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()

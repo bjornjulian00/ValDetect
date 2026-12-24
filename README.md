@@ -1,4 +1,4 @@
-# Device Detector
+# ValDetect
 
 An Android app that lists the radio devices around you, with an RTL-SDR Blog V4 or V4C dongle and the phone's own radios.
 It is made for Europe and needs Android 17.
@@ -72,10 +72,10 @@ that work at 125 kHz, such as HID Prox and EM4100.
 ## Install
 
 1. Get [Obtainium](https://github.com/ImranR98/Obtainium), which installs the app and keeps it up to date.
-2. Add `https://github.com/bjornjulian00/device-detector` in it.
+2. Add `https://github.com/bjornjulian00/ValDetect` in it.
 3. Plug the dongle in and allow the app to use it.
 
-Every change to the app on `main` becomes a [release](https://github.com/bjornjulian00/device-detector/releases), signed with the
+Every change to the app on `main` becomes a [release](https://github.com/bjornjulian00/ValDetect/releases), signed with the
 keystore in the `release` environment of this repository.
 
 ## Tested
