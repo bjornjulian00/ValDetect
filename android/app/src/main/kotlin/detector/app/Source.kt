@@ -54,7 +54,7 @@ abstract class Source(protected val context: Context, val name: String, val icon
     worker.execute {
       while (isOnScreen) {
         listen()
-        Thread.sleep(SECOND)
+        if (isOnScreen) Thread.sleep(SECOND)
       }
       rest()
     }

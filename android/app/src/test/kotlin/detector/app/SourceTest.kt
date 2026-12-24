@@ -89,6 +89,19 @@ class SourceTest {
     expect(emptyList()) { scans() }
   }
 
+  @Test
+  fun takesTurnsWithTheDongle() {
+    val (radio, cellular) = app.sources
+    radio.start(activity)
+    expect("No RTL-SDR dongle connected") { radio.problem?.text }
+    cellular.start(activity)
+    Thread.sleep(2 * SECOND)
+    assertNull(cellular.problem)
+    radio.stop()
+    expect("No RTL-SDR dongle connected") { cellular.problem?.text }
+    cellular.stop()
+  }
+
   // Android has no public way to make a badge up.
   private fun classic(): Tag {
     val make = Tag::class.java.getDeclaredMethod(
