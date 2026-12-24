@@ -5,12 +5,12 @@ import kotlin.test.*
 class GlanceTest {
   private fun device(name: String, vararg facts: Pair<String, String>) = Device(name, "Group", Sighting(name, name, "", -50, mapOf(*facts)), null, null)
 
-  private fun marks(vararg facts: Pair<String, String>) = marksOf(device("Device", *facts)).map { it.text to it.tone }
+  private fun marks(vararg facts: Pair<String, String>) = marksOf(mapOf(*facts)).map { it.text to it.tone }
 
   @Test
   fun putsTheLoudestFirst() {
-    val wanted = listOf("Open" to Tone.ALERT, "WPS" to Tone.WEAK, "Wi-Fi 6" to Tone.PLAIN, "1 client" to Tone.PLAIN)
-    assertEquals(wanted, marks("Standard" to "Wi-Fi 6", "WPS" to "On", "Clients" to "1", "Country" to "NL", "Security" to "Open"))
+    val wanted = listOf("WPA3" to Tone.SAFE, "WPS" to Tone.SIDE_DOOR, "Wi-Fi 6" to Tone.PLAIN, "1 client" to Tone.PLAIN)
+    assertEquals(wanted, marks("Standard" to "Wi-Fi 6", "WPS" to "On", "Clients" to "1", "Country" to "NL", "Security" to "WPA3"))
   }
 
   @Test
@@ -42,12 +42,5 @@ class GlanceTest {
     assertEquals("36", channelOf(device("AP-Lobby", "Channel" to "36")))
     assertEquals("16", channelOf(device("Channel 16 shore")))
     assertEquals("", channelOf(device("KLM1023")))
-  }
-
-  @Test
-  fun sumsUpAGroup() {
-    assertEquals("Ch 36, 5", summaryOf(listOf(device("A", "Channel" to "36"), device("B", "Channel" to "5"), device("C", "Channel" to "36"))))
-    assertEquals("KLM1023, RYR4KP", summaryOf(listOf(device("KLM1023"), device("RYR4KP"), device("KLM1023"))))
-    assertEquals("", summaryOf(listOf(device("Group"), device("Group"))))
   }
 }

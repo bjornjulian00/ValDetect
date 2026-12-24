@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import detector.Device
 import detector.Devices
 import detector.Station
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 const val SECOND = 1000L
@@ -23,7 +24,9 @@ class Problem(val text: String, val button: String = "", val solve: () -> Unit =
 
 // A radio to list devices from. Each one is a tab, and only the one on the screen is listening.
 abstract class Source(protected val context: Context, val name: String, val icon: Int, val unit: String, val permissions: List<String>,
-  val icons: Map<String, Int> = emptyMap()) {  // For groups that have one of their own
+  val icons: Map<String, Int> = emptyMap(),  // For groups that have one of their own
+  private val worker: ExecutorService = Executors.newSingleThreadExecutor()) {
+  open val parts = ""  // What a group is made of, if it is one thing itself, like a Wi-Fi network
   val devices = Devices()
   var problem by mutableStateOf<Problem?>(null)
     protected set
@@ -44,7 +47,6 @@ abstract class Source(protected val context: Context, val name: String, val icon
   @Volatile protected var activity: Activity? = null  // Only while this is the tab on the screen
     private set
   protected val isOnScreen get() = activity != null
-  private val worker = Executors.newSingleThreadExecutor()
   private val location = context.getSystemService(LocationManager::class.java)
 
   fun start(activity: Activity) {

@@ -38,7 +38,7 @@ class ScannerTest {
 
   @Test
   fun staysQuietInEmptyAirAndKeepsUp() {
-    for (stop in STOPS) {
+    for (stop in RADIO.stops + CELLULAR.stops) {
       val capture = Air(stop.hz, stop.rate, stop.seconds).capture()
       for (detector in stop.detectors) {
         val from = clock()
@@ -46,6 +46,6 @@ class ScannerTest {
         println("%-20s %10d %5d ms for %.2f s".format(detector.group, stop.hz, clock() - from, stop.seconds))
       }
     }
-    assertEquals(GROUPS.toSet(), STOPS.flatMap { it.detectors }.map { it.group }.toSet())
+    for (round in listOf(RADIO, CELLULAR)) assertEquals(round.groups.toSet(), round.stops.flatMap { it.detectors }.map { it.group }.toSet())
   }
 }

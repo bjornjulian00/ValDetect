@@ -54,7 +54,7 @@ class SourceTest {
 
   @Test
   fun sendsYouToWhatIsOff() {
-    val wifi = app.sources[1]
+    val wifi = app.sources[2]
     location.setLocationEnabled(false)
     wifi.start(activity)
     assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, fix(wifi, "Wi-Fi needs your permission"))
@@ -72,7 +72,7 @@ class SourceTest {
 
   @Test
   fun keepsBluetoothSilentUntilToldOtherwise() {
-    val bluetooth = app.sources[2]
+    val bluetooth = app.sources[3]
     val scanner = shadowOf(adapter.bluetoothLeScanner)
     fun scans() = scanner.activeScans.map { it.scanSettings()?.scanType }
     phone.grantPermissions(BLUETOOTH_SCAN, BLUETOOTH_CONNECT, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
@@ -100,7 +100,7 @@ class SourceTest {
   @Test
   fun readsBadgesOnlyWhileOpen() {
     shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_NFC, true)
-    val nfc = app.sources[3]
+    val nfc = app.sources[4]
     val reader = shadowOf(NfcAdapter.getDefaultAdapter(app))
     reader.setEnabled(false)
     nfc.start(activity)

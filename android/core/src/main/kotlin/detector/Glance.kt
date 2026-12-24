@@ -2,7 +2,8 @@ package detector
 
 // What of a device goes on its card, so that a long list can be read at a glance. The colour says how safe it is.
 
-enum class Tone { PLAIN, SAFE, COMPANY, WEAK, ALERT }  // From quiet to loud
+// From quiet to loud. A side door is a second way in, so it comes after how safe the front door is.
+enum class Tone { PLAIN, SIDE_DOOR, SAFE, COMPANY, WEAK, ALERT }
 
 data class Mark(val text: String, val tone: Tone = Tone.PLAIN)
 
@@ -13,19 +14,12 @@ private val PLAIN = listOf("Standard", "Type", "Altitude", "Speed", "Activity", 
 
 fun channelOf(device: Device) = device.facts["Channel"] ?: device.name.substringAfter("Channel ", "").substringBefore(' ')
 
-// What a folded group holds, in a few words.
-fun summaryOf(devices: List<Device>): String {
-  val channels = devices.mapNotNull { it.facts["Channel"] }.distinct()
-  if (channels.isNotEmpty()) return "Ch " + channels.joinToString()
-  return devices.filter { it.name != it.group }.map { it.name }.distinct().joinToString()
-}
-
-fun marksOf(device: Device) = device.facts.mapNotNull { (label, value) -> markOf(label, value) }.sortedByDescending { it.tone }
-
 // The rest of the facts wait in the details.
+fun marksOf(facts: Map<String, String>) = facts.mapNotNull { (label, value) -> markOf(label, value) }.sortedByDescending { it.tone }
+
 private fun markOf(label: String, value: String): Mark? = when (label) {
   "Security" -> Mark(value, SECURITY[value] ?: Tone.PLAIN)
-  "WPS" -> Mark("WPS", Tone.WEAK)
+  "WPS" -> Mark("WPS", Tone.SIDE_DOOR)
   "Clients" -> Mark(if (value == "1") "1 client" else "$value clients")
   "Encryption" -> encryptionMark(value)
   "Code" -> if (value.startsWith("Fixed")) Mark("Fixed code", Tone.ALERT) else Mark("Rolling code", Tone.SAFE)

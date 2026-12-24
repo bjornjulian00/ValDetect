@@ -32,6 +32,7 @@ val WPS_FIELDS = mapOf(0x1021 to "Maker", 0x1023 to "Model")
 
 // Access points, grouped by network.
 class WifiSource(context: Context, private val makers: Makers) : Source(context, "Wi-Fi", R.drawable.wifi, "dBm", LOCATION) {
+  override val parts = "APs"
   private val wifi = context.getSystemService(WifiManager::class.java)
   private var scannedAt = -THROTTLED_MILLIS
   private var heardUpTo = 0L
@@ -57,7 +58,7 @@ class WifiSource(context: Context, private val makers: Makers) : Source(context,
     val network = readable(result.wifiSsid?.bytes?.decodeToString()).ifEmpty { "Hidden network" }
     val maker = readable(beacon["Maker"]).ifEmpty { makers.of(result.BSSID) }
     val name = readable(beacon["AP name"]).ifEmpty { network }
-    devices.hear(network, Sighting(result.BSSID, name, maker ?: result.BSSID, result.level, beacon + mapOf(
+    devices.hear(network, Sighting(result.BSSID, name, maker.orEmpty(), result.level, beacon + mapOf(
       "BSSID" to result.BSSID,
       "Maker" to maker,
       "Security" to securityOf(result),

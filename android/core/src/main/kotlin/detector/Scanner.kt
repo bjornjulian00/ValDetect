@@ -50,15 +50,18 @@ private val controls = BuildingControls("Building controls")
 private val remotes = Remotes("Remotes and sensors", listOf(433_070_000..434_790_000, 868_000_000..869_800_000),
   leaveOut = listOf(868_380_000..868_440_000, 868_850_000..869_050_000))
 private val jammers = Jammers("Jammers")
-private val masts4G = Cells("4G masts", Lte)
-private val masts5G = Cells("5G masts", Nr)
-private val masts2G = Masts2G("2G masts", gsmChannels())
 private val broadcast = Broadcast("FM radio", channelsFrom(87_500_000, 108_000_000, 100_000))
+private val masts5G = Cells("5G", Nr)
+private val masts4G = Cells("4G", Lte)
+private val masts2G = Masts2G("2G", gsmChannels())
 
-val GROUPS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, microphones, lora, meters, controls, remotes, jammers,
-  masts5G, masts4G, masts2G, broadcast).map { it.group }
+// What one tab goes round for with the dongle: its groups, from top to bottom, and where to listen.
+class Round(detectors: List<Detector>, val stops: List<Stop>) {
+  val groups = detectors.map { it.group }
+}
 
-val STOPS =
+val RADIO = Round(
+  listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, microphones, lora, meters, controls, remotes, jammers, broadcast),
   listOf(
     Stop(1_090_000_000, ADSB_RATE, 496, 1.0, listOf(aircraft)),
     Stop(QUIET_HZ, SHORT_RANGE_RATE, 328, 0.05, listOf(jammers)),
@@ -75,11 +78,14 @@ val STOPS =
   sweep(119_000_000, 136_000_000, TWO_WAY_RATE, 402, 0.25, airband) +
   sweep(471_000_000, 693_000_000, TWO_WAY_RATE, 297, 0.04, microphones) +
   sweep(824_000_000, 831_000_000, TWO_WAY_RATE, 297, 0.04, microphones) + Stop(864_000_000, TWO_WAY_RATE, 297, 0.04, listOf(microphones)) +
-  sweep(922_000_000, 959_000_000, GSM_RATE, 297, 0.12, masts2G) +
+  sweep(88_500_000, 107_000_000, FM_RATE, 166, 1.0, broadcast))
+
+val CELLULAR = Round(
+  listOf(masts5G, masts4G, masts2G),
   sweep(758_500_000, 787_300_000, CELL_RATE, 297, 0.042, masts4G, masts5G, step = 1_200_000) +
   sweep(792_100_000, 819_700_000, CELL_RATE, 297, 0.042, masts4G, masts5G, step = 1_200_000) +
   sweep(925_300_000, 958_900_000, CELL_RATE, 297, 0.042, masts4G, masts5G, step = 1_200_000) +
-  sweep(88_500_000, 107_000_000, FM_RATE, 166, 1.0, broadcast)
+  sweep(922_000_000, 959_000_000, GSM_RATE, 297, 0.12, masts2G))
 
 private fun sweep(first: Int, last: Int, rate: Int, gain: Int, seconds: Double, vararg detectors: Detector,
   step: Int = 2_000_000): List<Stop> {
@@ -166,7 +172,7 @@ class Scanner(private val dongle: Dongle, private val stops: List<Stop>, private
 //   ./gradlew :core:run --args="recording.cu8 868900000 1600000"
 fun main(args: Array<String>) {
   val capture = captureFrom(File(args[0]).readBytes(), args[1].toInt(), args[2].toInt(), 0)
-  for (detector in STOPS.flatMap { it.detectors }.distinct()) {
+  for (detector in (RADIO.stops + CELLULAR.stops).flatMap { it.detectors }.distinct()) {
     for (found in detector.detect(capture)) println("${detector.group}: ${found.name}, ${found.where}, ${found.level} dB, ${found.facts}")
   }
 }

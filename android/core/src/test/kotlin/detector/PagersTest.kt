@@ -17,7 +17,7 @@ class PagersTest {
     val air = Air(stop, TWO_WAY_RATE, 1.0)
     air.add(wave, hz, -35.0, 0.1)
     val capture = air.capture()
-    val found = STOPS.first { it.hz == stop }.detectors.flatMap { it.detect(capture) }.single()
+    val found = RADIO.stops.first { it.hz == stop }.detectors.flatMap { it.detect(capture) }.single()
     return listOf(found.name, found.where, found.facts)
   }
 

@@ -41,7 +41,7 @@ class MastsTest {
     val air = Air(942_000_000, GSM_RATE, 0.12)
     air.add(mast(5, 3), 942_600_900, -30.0)
     air.add(gmsk(randomBits(32_000, 77)), 941_400_000, -25.0)
-    val found = Masts2G("2G masts", gsmChannels()).detect(air.capture()).single()
+    val found = Masts2G("2G", gsmChannels()).detect(air.capture()).single()
     assertEquals("Channel 38", found.name)
     assertEquals("5", found.facts["Network colour code"])
     assertEquals("3", found.facts["Mast colour code"])
@@ -82,22 +82,22 @@ class MastsTest {
     val air = Air(806_500_000, CELL_RATE, 0.042)
     air.add(cell(Lte, 301, 1), 806_000_800, -30.0, 0.0013)
     air.add(cell(Lte, 77, 2), 806_000_800, -33.0, 0.0031)
-    val found = Cells("4G masts", Lte).detect(air.capture())
+    val found = Cells("4G", Lte).detect(air.capture())
     assertEquals(setOf("Cell 301", "Cell 77"), found.map { it.name }.toSet())
     assertEquals("806 MHz", found[0].where)
     assertEquals("B20 (800 MHz)", found[0].facts["Band"])
-    assertEquals(0, Cells("5G masts", Nr).detect(air.capture()).size)
+    assertEquals(0, Cells("5G", Nr).detect(air.capture()).size)
   }
 
   @Test
   fun finds5G() {
     val air = Air(763_300_000, CELL_RATE, 0.042)
     air.add(cell(Nr, 1007, 1), 763_350_600, -30.0, 0.0013)
-    val found = Cells("5G masts", Nr).detect(air.capture()).single()
+    val found = Cells("5G", Nr).detect(air.capture()).single()
     assertEquals("Cell 1007", found.name)
     assertEquals("763.35 MHz", found.where)
     assertEquals("n28 (700 MHz)", found.facts["Band"])
-    assertEquals(0, Cells("4G masts", Lte).detect(air.capture()).size)
+    assertEquals(0, Cells("4G", Lte).detect(air.capture()).size)
   }
 
   private val tetra = Tetra("TETRA", channelsFrom(390_012_500, 394_987_500, 25_000))

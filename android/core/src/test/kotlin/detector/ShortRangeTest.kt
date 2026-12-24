@@ -117,7 +117,7 @@ class ShortRangeTest {
     val air = Air(868_950_000, 2_000_000, 1.0)
     air.add(lora(10, 250_000, 0x12), 869_525_000, -15.0, 0.1)
     val capture = air.capture()
-    val stop = STOPS.first { it.hz == 868_950_000 }
+    val stop = RADIO.stops.first { it.hz == 868_950_000 }
     assertEquals(listOf("Private LoRa"), stop.detectors.flatMap { it.detect(capture) }.map { it.name })
   }
 }

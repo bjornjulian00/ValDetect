@@ -41,12 +41,15 @@ const val NO_BARS = -90
 
 // These mean the same on every phone, so they are the only colours that do not come from the wallpaper.
 private val COLOURS = mapOf(Tone.SAFE to Color(0xff2e7d32), Tone.COMPANY to Color(0xff1565c0), Tone.WEAK to Color(0xffffb300),
-  Tone.ALERT to Color(0xffc62828))
+  Tone.SIDE_DOOR to Color(0xffef6c00), Tone.ALERT to Color(0xffc62828))
 
 // Holds the radios, so that they and what they found outlive the screen.
 class App : Application() {
   private val makers = Makers(this)
-  val sources by lazy { listOf(RadioSource(this), WifiSource(this, makers), BluetoothSource(this, makers), NfcSource(this)) }
+  val sources by lazy {
+    listOf(RadioSource(this, "Radio", R.drawable.radio, RADIO), RadioSource(this, "Cellular", R.drawable.tower, CELLULAR),
+      WifiSource(this, makers), BluetoothSource(this, makers), NfcSource(this))
+  }
 }
 
 class MainActivity : ComponentActivity() {
@@ -150,35 +153,44 @@ private fun ProblemCard(problem: Problem) {
 // Shows the loudest of everything in the group.
 @Composable
 private fun Header(source: Source, group: String, devices: List<Device>, isUnfolded: Boolean, shapes: ListItemShapes, onClick: () -> Unit) {
-  val marks = devices.flatMap { marksOf(it) }.filter { it.tone != Tone.PLAIN }.distinct().sortedByDescending { it.tone }
+  val marks = devices.flatMap { marksOf(it.facts) }.filter { it.tone != Tone.PLAIN }.distinct().sortedByDescending { it.tone }
+  val count = if (devices.isEmpty()) "" else "${devices.size} ${source.parts}".trim()
+  val names = if (source.parts != "") emptyList() else devices.map { it.name }.distinct() - group
   SegmentedListItem(selected = isUnfolded, onClick = onClick, shapes = shapes, colors = cardColors(),
-    leadingContent = { Block(marks, source.icons[group] ?: source.icon, "", if (devices.isEmpty()) "" else "${devices.size}") },
+    leadingContent = { Block(marks, source.icons[group] ?: source.icon, "", count) },
     trailingContent = {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.unfold), null, Modifier.rotate(if (isUnfolded) 180f else 0f))
         if (devices.isNotEmpty() && source.unit != "") Signal(devices.first().latest.level)
       }
-    }) { Lines(group, marks, summaryOf(devices)) }
+    }) { Lines(group, marks, names.joinToString()) }
 }
 
 @Composable
 private fun DeviceRow(source: Source, device: Device, isAlone: Boolean, isOpen: Boolean, shapes: ListItemShapes, onClick: () -> Unit) {
-  val isNamesake = device.name == device.group  // Access points are, so below the name of their network they go by the rest
-  val (title, rest) = when {
-    isNamesake && !isAlone -> device.where to ""
-    isNamesake || !isAlone -> device.name to device.where
-    else -> device.name to "${device.group}, ${device.where}"
-  }
-  val marks = marksOf(device)
+  // An access point goes by the name of its network, unless that is right above it
+  val texts = when {
+    !isAlone -> listOf(device.name, device.where) - device.group
+    source.parts != "" -> listOf(device.group, device.where)
+    else -> listOf(device.name, device.group, device.where).distinct()
+  }.filter { it != "" }
+  val marks = marksOf(if (isAlone) device.facts - "Standard" else device.facts)
+  val colouring = if (isAlone || source.parts == "") marks else emptyList()
   val band = device.facts["Band"].orEmpty().substringBefore(" (")
   SegmentedListItem(selected = isOpen, onClick = onClick, shapes = shapes, colors = cardColors(),
-    leadingContent = { Block(marks, source.icons[device.group] ?: source.icon, channelOf(device), band) },
-    trailingContent = { if (source.unit != "") Signal(device.latest.level) }) { Lines(title, marks, rest) }
+    leadingContent = { Block(colouring, source.icons[device.group] ?: source.icon, channelOf(device), band) },
+    trailingContent = { if (source.unit != "") Signal(device.latest.level) }) {
+    Lines(texts.firstOrNull() ?: device.id, marks, texts.drop(1).joinToString())
+  }
 }
 
 @Composable
 private fun Coloured(tone: Tone, shape: Shape, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  val ink = if (tone == Tone.PLAIN) MaterialTheme.colorScheme.onSurfaceVariant else if (tone == Tone.WEAK) Color.Black else Color.White
+  val ink = when (tone) {
+    Tone.PLAIN -> MaterialTheme.colorScheme.onSurfaceVariant
+    Tone.WEAK, Tone.SIDE_DOOR -> Color.Black
+    else -> Color.White
+  }
   Surface(modifier, shape, COLOURS[tone] ?: MaterialTheme.colorScheme.surfaceContainerHighest, ink, content = content)
 }
 

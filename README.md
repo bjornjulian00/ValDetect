@@ -14,13 +14,16 @@ It is made for Europe and needs Android 17.
 * Encrypted traffic is never decrypted. You see that it is there, how loud it is, and what it says about itself in the open.
 * What pager messages say is not shown, even when they are not encrypted.
 * The colour of a card says how safe a device is: red is open or broken, amber is weak, green is strong, and blue is a Wi-Fi network
-  with company logins (WPA-Enterprise). A group takes the loudest colour of what is in it.
+  with company logins (WPA-Enterprise). A group takes the loudest colour of what is in it. WPS, a second way into a Wi-Fi network,
+  has an orange label of its own.
 * Tap a group to fold it out, and tap a device for its details. The dongle stays with what you open, so the signal graph is quick
   enough to walk towards a device.
 * "Only new" hides everything found so far, so that whatever turns up next stands out.
 * FM radio, analogue voice channels and analogue microphones can be played out loud. What you may listen to differs per country, so check first.
 
 ## What the dongle finds
+
+On the Radio tab:
 
 | Group | MHz | What you see |
 |---|---|---|
@@ -38,10 +41,15 @@ It is made for Europe and needs Android 17.
 | Building controls | 868 | Z-Wave, EnOcean, KNX, io-homecontrol (Somfy, Velux) and Evohome: who talks to whom, what they say, and whether it is encrypted |
 | Remotes and sensors | 433, 868 | weather, tyre pressure, alarm sensors, and which remotes always send the same code |
 | Jammers | 433, 868, 1575 | something that drowns out GPS, or alarm sensors and remotes |
-| 5G masts | 758 – 821, 925 – 960 | cell number, band |
-| 4G masts | 758 – 821, 925 – 960 | cell number, band |
-| 2G masts | 921 – 960 | channel, colour code |
 | FM radio | 87.5 – 108 | station name, programme type, stereo |
+
+On the Cellular tab, the masts of phone networks:
+
+| Group | MHz | What you see |
+|---|---|---|
+| 5G | 758 – 821, 925 – 960 | cell number, band |
+| 4G | 758 – 821, 925 – 960 | cell number, band |
+| 2G | 921 – 960 | channel, colour code |
 
 Left out: DECT and the faster 5G bands, which the dongle cannot reach (it stops at 1766 MHz); and digital radio and television,
 which are broadcasts and not devices.
@@ -93,7 +101,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | File | Purpose | Lines of code |
 |---|---|---|
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
-| `Scanner.kt` | where to listen, for what, and going round | 172 |
+| `Scanner.kt` | where to listen, for what, and going round | 178 |
 | `Devices.kt` | what was heard lately | 57 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
 | `Dmr.kt` | digital walkie-talkies | 74 |
@@ -108,19 +116,19 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `Masts.kt` | 5G, 4G, 2G and TETRA | 372 |
 | `Badges.kt` | what a badge tells a reader | 85 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
-| `Glance.kt` | what goes on a card, and in which colour | 51 |
+| `Glance.kt` | what goes on a card, and in which colour | 45 |
 
 `android/app/src/main/kotlin/detector/app`, the app:
 
 | File | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 266 |
-| `Source.kt` | what the tabs share | 130 |
-| `RadioSource.kt` | the dongle, over USB | 174 |
-| `WifiSource.kt` | Wi-Fi | 115 |
+| `Screen.kt` | everything you see | 278 |
+| `Source.kt` | what the tabs share | 132 |
+| `RadioSource.kt` | the dongle, over USB | 178 |
+| `WifiSource.kt` | Wi-Fi | 116 |
 | `BluetoothSource.kt` | Bluetooth | 97 |
 | `NfcSource.kt` | NFC | 72 |
-| **Total** | | **3,968** |
+| **Total** | | **3,987** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

@@ -11,6 +11,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import detector.*
 import java.nio.ByteBuffer
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeoutException
 
 const val REALTEK = 0x0bda
@@ -28,11 +29,14 @@ val RADIO_ICONS = mapOf(
   "Building controls" to R.drawable.blinds, "Remotes and sensors" to R.drawable.remote, "Jammers" to R.drawable.jammer,
   "FM radio" to R.drawable.broadcast)
 
-// Everything the dongle can hear. It goes round all groups, or stays with the one that is folded out, or the device that is opened.
-class RadioSource(context: Context) : Source(context, "Radio", R.drawable.radio, "dB", emptyList(), RADIO_ICONS) {
+private val DONGLE_WORKER = Executors.newSingleThreadExecutor()  // There is one dongle, so the next tab waits until the last one lets go
+
+// What the dongle hears. It goes round all groups, or stays with the one that is folded out, or the device that is opened.
+class RadioSource(context: Context, name: String, icon: Int, private val round: Round) :
+  Source(context, name, icon, "dB", emptyList(), RADIO_ICONS, DONGLE_WORKER) {
   private val usb = context.getSystemService(UsbManager::class.java)
 
-  override fun order(found: Set<String>) = GROUPS.sortedBy { it !in found }
+  override fun order(found: Set<String>) = round.groups.sortedBy { it !in found }
 
   override fun toggle(group: String) {
     playing = null
@@ -71,7 +75,7 @@ class RadioSource(context: Context) : Source(context, "Radio", R.drawable.radio,
         problem = Problem("Not an RTL-SDR Blog V4")
         return
       }
-      val scanner = Scanner(dongle, STOPS, devices, { tuned = megahertz(it) }) { speaker.write(it, 0, it.size) }
+      val scanner = Scanner(dongle, round.stops, devices, { tuned = megahertz(it) }) { speaker.write(it, 0, it.size) }
       while (isOnScreen) {
         scanner.lockedTo = unfolded.singleOrNull() ?: ""
         scanner.following = opened
