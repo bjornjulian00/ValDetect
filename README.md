@@ -34,7 +34,7 @@ It is made for Europe and needs Android 17.
 | Pagers | 169.4 – 169.8, 448 – 470 | P2000 and other networks: the numbers called, and whether anyone can read along |
 | Wireless microphones | 470 – 694, 823 – 832, 863 – 865 | analogue or digital, pilot tone |
 | LoRa | 433, 868 | LoRaWAN, Meshtastic or private, spreading factor |
-| Smart meters | 868.95 | what it measures, maker, number |
+| Smart meters | 868.95 | what it measures, maker, number, and whether anyone can read along |
 | Building controls | 868 | Z-Wave, EnOcean, KNX, io-homecontrol (Somfy, Velux) and Evohome: who talks to whom, what they say, and whether it is encrypted |
 | Remotes and sensors | 433, 868 | weather, tyre pressure, alarm sensors, and which remotes always send the same code |
 | Jammers | 433, 868, 1575 | something that drowns out GPS, or alarm sensors and remotes |
@@ -96,7 +96,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `Pagers.kt` | pager networks | 91 |
 | `Broadcast.kt` | FM radio | 85 |
 | `Traffic.kt` | aircraft and ships | 164 |
-| `ShortRange.kt` | smart meters, building controls and LoRa | 289 |
+| `ShortRange.kt` | smart meters, building controls and LoRa | 313 |
 | `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 194 |
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 221 |
 | `Jammers.kt` | GPS and alarm jammers | 35 |
@@ -115,7 +115,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `WifiSource.kt` | Wi-Fi | 115 |
 | `BluetoothSource.kt` | Bluetooth | 97 |
 | `NfcSource.kt` | NFC | 72 |
-| **Total** | | **3,901** |
+| **Total** | | **3,925** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

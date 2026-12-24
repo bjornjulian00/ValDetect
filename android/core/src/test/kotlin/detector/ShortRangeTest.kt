@@ -7,17 +7,31 @@ class ShortRangeTest {
     return transmitFm(hold(bits.map { if (it == 1) shift else -shift }, samples, FloatArray(5) { 0.2f }), rate)
   }
 
+  private fun meterThatSends(reading: String): Sighting {
+    val parts = listOf("2e44b409701216181307", reading.padEnd(32, '0')).map { part -> part.chunked(2).map { it.toInt(16) } }
+    val sent = parts.flatMap { part ->
+      val check = remainder(bitsOf(part), 0, 8 * part.size, 0x3d65, 16, 0) xor 0xffff
+      part + (check shr 8) + (check and 0xff)
+    }
+    val sixes = sent.flatMap { listOf(it shr 4, it and 15) }.joinToString("") { THREE_OF_SIX[it].toString(2).padStart(6, '0') }
+    val air = Air(868_950_000, 2_000_000, 0.1)
+    air.add(fsk(bitsOf("01".repeat(20) + "0000111101" + sixes + "0011".repeat(100)), 5, 50_000.0, 515_000.0), 868_955_000, -25.0, 0.02)
+    return Meters("Meters").detect(air.capture()).single()
+  }
+
   @Test
   fun readsAWaterMeter() {
-    val header = listOf(0x2e, 0x44, 0xb4, 0x09, 0x70, 0x12, 0x16, 0x18, 0x13, 0x07)
-    val check = remainder(bitsOf(header), 0, 80, 0x3d65, 16, 0) xor 0xffff
-    val halves = (header + listOf(check shr 8, check and 0xff)).flatMap { listOf(it shr 4, it and 15) }
-    val chips = "01".repeat(20) + "0000111101" + halves.joinToString("") { THREE_OF_SIX[it].toString(2).padStart(6, '0') } + "0011".repeat(100)
-    val air = Air(868_950_000, 2_000_000, 0.1)
-    air.add(fsk(bitsOf(chips), 5, 50_000.0, 515_000.0), 868_955_000, -25.0, 0.02)
-    val found = Meters("Meters").detect(air.capture()).single()
+    val found = meterThatSends("7a31004005")
     assertEquals("Water meter", found.name)
     assertEquals("BMT 18161270", found.where)
+    assertEquals(mapOf("Maker" to "BMT", "Serial number" to "18161270", "Version" to "19", "Encryption" to "AES"), found.facts)
+  }
+
+  @Test
+  fun saysWhetherAMeterIsEncrypted() {
+    val wanted = mapOf("780413" to "None", "7a36001000" to "None", "7277041185b4090107d0004025" to "AES", "8c00757a31004005" to "AES",
+      "8d2091d37cac21" to "AES", "8d2091d37cac0157c67836001000" to "None", "900f002c25" to "AES", "a10041" to null)
+    for ((reading, encryption) in wanted) assertEquals(encryption, meterThatSends(reading).facts["Encryption"], reading)
   }
 
   @Test

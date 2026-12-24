@@ -57,7 +57,7 @@ class ScreenTest {
     radio.hear("TETRA", "393.1125 MHz", "Network 204-1234", -64, "Country code" to "204")
     radio.hear("PMR446", "Channel 4", "446.0438 MHz", -48, "Type" to "Analogue FM", "Privacy tone" to "88.5 Hz", "Encryption" to "None")
     radio.hear("PMR446", "Channel 7", "446.0813 MHz", -66, "Type" to "DMR")
-    radio.hear("Smart meters", "Water meter", "BMT 18161270", -77, "Maker" to "BMT")
+    radio.hear("Smart meters", "Water meter", "BMT 18161270", -77, "Encryption" to "None")
     radio.hear("Remotes and sensors", "Gate remote", "Code B38", -58, "Code" to "Fixed, can be recorded and played back", "Button" to "1")
     radio.hear("Remotes and sensors", "Thermometer", "21.4 °C, 45%", -69, "Battery" to "Low")
     radio.hear("Building controls", "Z-Wave node 12", "Home D1F0A8B2", -61, "Encryption" to "S2")

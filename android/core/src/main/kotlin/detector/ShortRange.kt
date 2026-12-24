@@ -56,31 +56,55 @@ private fun isWhole(bytes: List<Int>, count: Int): Boolean {
   return remainder(bitsOf(bytes), 0, 8 * count, 0x3d65, 16, 0) xor 0xffff == bytes[count] * 256 + bytes[count + 1]
 }
 
-// Water, heat, gas and power meters (Wireless M-Bus, EN 13757-4, modes T and C). The reading is usually encrypted, but the
-// maker, serial number and kind are not.
+// Water, heat, gas and power meters (Wireless M-Bus, EN 13757, modes T and C). The reading is usually encrypted, but the maker,
+// serial number and kind are not.
 class Meters(override val group: String) : Detector {
   override fun detect(capture: Capture) = meter.messagesIn(capture) { start ->
-    headerFrom(start)?.let { sightingFrom(it, start.level) }
+    messageFrom(start)?.let { sightingFrom(it, start.level) }
   }
 
-  private fun headerFrom(start: Start): List<Int>? {
+  // The header and as much of the rest as is needed, without the check sums.
+  private fun messageFrom(start: Start): List<Int>? {
     val (first, second, length) = start.bytes(3) ?: return null
-    if (first == 0x54 && second == 0xcd) return start.bytes(14)?.drop(2)?.takeIf { isWhole(it, 10) }
-    if (first == 0x54 && second == 0x3d) {  // One check sum at the end instead of one after the header
+    if (first == 0x54 && second == 0x3d) {  // One check sum at the end instead of one after each part
       return if (length in 12..127) start.bytes(3 + length)?.drop(2)?.takeIf { isWhole(it, length - 1) } else null
     }
-    val bits = start.bits(144) ?: return null  // The older mode sends every four bits as six
-    val halves = List(24) { THREE_OF_SIX.indexOf(numberFrom(bits, 6 * it, 6)) }
-    if (-1 in halves) return null
-    return halves.chunked(2) { (high, low) -> high * 16 + low }.takeIf { isWhole(it, 10) }
+    fun read(count: Int) = if (first == 0x54 && second == 0xcd) start.bytes(2 + count)?.drop(2) else bytesFromSixes(start, count)
+    val header = read(12)?.takeIf { isWhole(it, 10) } ?: return null
+    val size = (header[0] - 9).coerceIn(1, 16)
+    return header.take(10) + read(14 + size)?.drop(12)?.takeIf { isWhole(it, size) }.orEmpty()
   }
 
-  private fun sightingFrom(header: List<Int>, level: Int): Sighting {
-    val code = header[2] + 256 * header[3]
+  // The older mode sends every four bits as six.
+  private fun bytesFromSixes(start: Start, count: Int): List<Int>? {
+    val bits = start.bits(12 * count) ?: return null
+    val halves = List(2 * count) { THREE_OF_SIX.indexOf(numberFrom(bits, 6 * it, 6)) }
+    return if (-1 in halves) null else halves.chunked(2) { (high, low) -> high * 16 + low }
+  }
+
+  private fun sightingFrom(message: List<Int>, level: Int): Sighting {
+    val code = message[2] + 256 * message[3]
     val maker = listOf(code shr 10, code shr 5, code).map { 'A' - 1 + (it and 31) }.joinToString("")
-    val serial = hex(header.subList(4, 8).reversed())
-    return Sighting(maker + serial, METER_KINDS[header[9]] ?: "Meter", "$maker $serial", level,
-      mapOf("Maker" to maker, "Serial number" to serial, "Version" to header[8].toString()))
+    val serial = hex(message.subList(4, 8).reversed())
+    return Sighting(maker + serial, METER_KINDS[message[9]] ?: "Meter", "$maker $serial", level, mapOf(
+      "Maker" to maker,
+      "Serial number" to serial,
+      "Version" to message[8].toString(),
+      "Encryption" to encryptionOf(message.drop(10))))
+  }
+
+  // Each way to wrap the reading starts with its own number, and says in another place how it is encrypted.
+  private fun encryptionOf(reading: List<Int>): String? {
+    fun modeAt(place: Int) = mapOf(0 to "None", 5 to "AES", 7 to "AES")[reading.getOrNull(place)?.and(31)]
+    return when (reading.getOrNull(0)) {
+      0x78 -> "None"
+      0x7a -> modeAt(4)
+      0x72 -> modeAt(12)
+      0x8c -> encryptionOf(reading.drop(3))
+      0x8d -> if (reading.getOrElse(6) { 0 } shr 5 == 1) "AES" else encryptionOf(reading.drop(9))
+      0x90 -> "AES"  // Signs what comes after it, which is always encrypted
+      else -> null   // The maker's own way
+    }
   }
 }
 
