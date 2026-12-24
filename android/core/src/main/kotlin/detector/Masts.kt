@@ -10,173 +10,45 @@ const val CELL_SEARCH = 2_048       // Places to compare at once, a power of two
 const val CELL_STEP = CELL_SEARCH - CELL_SYMBOL
 const val CELL_ROOM = 2 * 168       // Second signals to tell apart
 const val CELL_SURE = 0.55          // How well both signals match, added up. Noise stays under 0.48
-const val CELL_HOPE = 0.12          // How well the first has to match halfway. Noise mostly stays under 0.1
+const val PILOT_SURE = 0.003        // How much of what is heard is the pilot of 3G. In noise that stays under 0.0015
 
-// What a cell of 4G or 5G keeps repeating: two short signals that together give its number. The first is one of three, and
-// both are made of tones 15 kHz apart.
+// A place where the first signal of a cell seems to be.
+class Peak(val offset: Int, val root: Int, val at: Int, val match: Double)
+
+// What the cells of 3G, 4G and 5G keep repeating, so that phones can find them: a short signal made of tones 15 kHz apart.
 interface CellSignals {
   val tones: List<Int>    // Counted from the middle of the signal
   val offsets: List<Int>  // From the middle of a capture to where that can be
+  val firsts: List<Wave>  // The signals it can be, one for each root
   val period: Int         // Samples from one repeat to the next
   val repeats: Int
-  val gap: Int            // Samples from the first signal to the second
+  val hope: Double        // How many times better than the average place the best has to match. Noise mostly stays under it
   val prefix: String      // In the names of bands
-  fun first(root: Int): Wave
-  fun second(number: Int, root: Int, repeat: Int): IntArray
+  fun cellAt(peak: Peak, wave: Wave): Int?
+}
+
+// The cells of 4G and 5G have a second signal close to the first, and only the two together give their number.
+interface TwoSignals : CellSignals {
+  val gap: Int  // Samples from the first signal to the second
+  fun second(number: Int, root: Int, repeat: Int): FloatArray
   fun cellOf(number: Int, root: Int): Int
-}
 
-// 3GPP TS 36.211, section 6.11. The second signal differs between the two halves of a frame, so each number is in there twice.
-object Lte : CellSignals {
-  override val tones = (-31..-1) + (1..31)
-  override val offsets = (-600_000..600_000 step 100_000).toList()
-  override val period = 9_600
-  override val repeats = 4
-  override val gap = -137
-  override val prefix = "B"
-
-  override fun first(root: Int): Wave {
-    val angles = List(62) { n -> -PI * listOf(25, 29, 34)[root] * (if (n < 31) n * (n + 1) else (n + 1) * (n + 2)) / 63 }
-    return Wave(FloatArray(62) { cos(angles[it]).toFloat() }, FloatArray(62) { sin(angles[it]).toFloat() }, 0.0)
-  }
-
-  override fun second(number: Int, root: Int, repeat: Int): IntArray {
-    val part = number / 2 / 30
-    val row = (number / 2 + part * (part + 1) / 2) / 30
-    val mixed = number / 2 + row * (row + 1) / 2
-    val early = mixed % 31
-    val late = (early + mixed / 31 + 1) % 31
-    val (one, other) = if ((number + repeat) % 2 == 0) early to late else late to early
-    return IntArray(62) {
-      val n = it / 2
-      if (it % 2 == 0) S[(n + one) % 31] * C[(n + root) % 31]
-      else S[(n + other) % 31] * C[(n + root + 3) % 31] * Z[(n + one % 8) % 31]
-    }
-  }
-
-  override fun cellOf(number: Int, root: Int) = 3 * (number / 2) + root
-
-  private val S = shifted("00001", 2, 0)
-  private val C = shifted("00001", 3, 0)
-  private val Z = shifted("00001", 4, 2, 1, 0)
-}
-
-// 3GPP TS 38.211, section 7.4.2. These sit on a raster of their own, at 50, 150 and 250 kHz above every 1.2 MHz.
-object Nr : CellSignals {
-  override val tones = (-64..62).toList()
-  override val offsets = listOf(-50_000, 50_000, 150_000)
-  override val period = 38_400
-  override val repeats = 2
-  override val gap = 274
-  override val prefix = "n"
-
-  override fun first(root: Int) = Wave(FloatArray(127) { FIRST[(it + 43 * root) % 127].toFloat() }, FloatArray(127), 0.0)
-
-  override fun second(number: Int, root: Int, repeat: Int): IntArray {
-    val one = 15 * (number / 112) + 5 * root
-    return IntArray(127) { ONE[(it + one) % 127] * OTHER[(it + number % 112) % 127] }
-  }
-
-  override fun cellOf(number: Int, root: Int) = 3 * number + root
-
-  private val FIRST = shifted("0110111", 4, 0)
-  private val ONE = shifted("1000000", 4, 0)
-  private val OTHER = shifted("1000000", 1, 0)
-}
-
-// A sequence where each bit follows from a few of the ones before it, as 1 for zero and -1 for one.
-private fun shifted(first: String, vararg taps: Int): IntArray {
-  val bits = bitsOf(first).copyOf((1 shl first.length) - 1)
-  for (n in first.length until bits.size) bits[n] = taps.sumOf { bits[n - first.length + it] } % 2
-  return IntArray(bits.size) { 1 - 2 * bits[it] }
-}
-
-// The masts of 4G and 5G.
-class Cells(override val group: String, private val signals: CellSignals) : Detector {
-  private class Peak(val offset: Int, val root: Int, val at: Int, val match: Double)
-
-  // The first signal, made for one of the roots and shifted to a possible carrier, ready to compare with
-  private inner class Wanted(val offset: Int, val root: Int) {
-    val spectrum = spectrumFor(turned(symbolOf(signals.first(root), signals.tones)) { 2 * PI * offset * it / CELL_RATE })
-  }
-
-  private val fourier = Fourier(CELL_SEARCH)
-  private val symbol = Fourier(CELL_SYMBOL)
-  private val wanted = signals.offsets.flatMap { offset -> List(3) { Wanted(offset, it) } }
-
-  override fun detect(capture: Capture): List<Sighting> {
-    if (capture.wave.size < signals.repeats * signals.period + CELL_SYMBOL) return emptyList()
-    val peaks = search(capture.wave)
-    val best = peaks.maxByOrNull { it.match } ?: return emptyList()
-    return peaks.filter { it.offset == best.offset }.mapNotNull { sightingOf(it, capture) }
-  }
-
-  private fun sightingOf(peak: Peak, capture: Capture): Sighting? {
-    val cell = cellNumber(peak, capture.wave) ?: return null
-    val hz = capture.hz + peak.offset
-    val band = if (hz < 790_000_000) "28 (700 MHz)" else if (hz < 900_000_000) "20 (800 MHz)" else "8 (900 MHz)"
-    val power = spectrumOf(capture.wave, 256).powerAt(peak.offset.toDouble(), 900_000.0)
-    return Sighting("$hz $cell", "Cell $cell", megahertz(hz), capture.level(power), mapOf("Band" to signals.prefix + band))
-  }
-
-  private fun spectrumFor(wave: Wave): Wave {
-    return Wave(wave.i.copyOf(CELL_SEARCH), wave.q.copyOf(CELL_SEARCH), wave.rate).also { fourier.forward(it.i, it.q) }
-  }
-
-  // The best match for every carrier and root, added up over a few repeats. Most places have no mast, so it gives up early.
-  private fun search(wave: Wave): List<Peak> {
-    val totals = wanted.map { FloatArray(signals.period) }
-    for (repeat in 0 until signals.repeats) {
-      if (2 * repeat == signals.repeats && totals.all { it.max() < CELL_HOPE * repeat }) return emptyList()
-      val from = repeat * signals.period
-      for (start in 0 until signals.period step CELL_STEP) {
-        val count = minOf(CELL_STEP, signals.period - start)
-        val part = wave.part(from + start, from + start + count + CELL_SYMBOL)
-        val energy = sumsOf(FloatArray(part.size) { part.i[it] * part.i[it] + part.q[it] * part.q[it] })
-        val spectrum = spectrumFor(part)
-        for (n in wanted.indices) addMatches(spectrum, wanted[n].spectrum, energy, totals[n], start, count)
-      }
-    }
-    return wanted.zip(totals) { it, total ->
-      val at = total.indices.maxBy { total[it] }
-      Peak(it.offset, it.root, at, total[at].toDouble() / signals.repeats)
-    }
-  }
-
-  // Multiplying two spectra and going back compares them at every starting point at once.
-  private fun addMatches(one: Wave, other: Wave, energy: DoubleArray, total: FloatArray, start: Int, count: Int) {
-    val i = FloatArray(CELL_SEARCH) { one.i[it] * other.i[it] + one.q[it] * other.q[it] }
-    val q = FloatArray(CELL_SEARCH) { one.q[it] * other.i[it] - one.i[it] * other.q[it] }
-    fourier.backward(i, q)
-    val scale = 1f / CELL_SEARCH / CELL_SEARCH
-    for (n in 0 until count) {
-      total[start + n] += (i[n] * i[n] + q[n] * q[n]) * scale / (energy[n + CELL_SYMBOL] - energy[n] + 1e-9).toFloat()
-    }
-  }
-
-  private fun cellNumber(peak: Peak, wave: Wave): Int? {
-    val first = signals.first(peak.root)
+  override fun cellAt(peak: Peak, wave: Wave): Int? {
+    val first = firsts[peak.root]
     val scores = DoubleArray(CELL_ROOM)
-    for (repeat in 0 until signals.repeats) {
-      val at = peak.at + repeat * signals.period
-      if (at + signals.gap < 0 || maxOf(at, at + signals.gap) + CELL_SYMBOL > wave.size) continue
-      val known = tonesAt(wave, at, peak.offset)
-      val unknown = tonesAt(wave, at + signals.gap, peak.offset)
-      for (n in scores.indices) scores[n] += agreement(known, unknown, first, signals.second(n, peak.root, repeat)) / signals.repeats
+    for (repeat in 0 until repeats) {
+      val at = peak.at + repeat * period
+      if (at + gap < 0 || maxOf(at, at + gap) + CELL_SYMBOL > wave.size) continue
+      val known = tonesOf(centred(wave, peak.offset, at, CELL_SYMBOL), tones)
+      val unknown = tonesOf(centred(wave, peak.offset, at + gap, CELL_SYMBOL), tones)
+      for (n in scores.indices) scores[n] += agreement(known, unknown, first, second(n, peak.root, repeat)) / repeats
     }
     val best = scores.indices.maxBy { scores[it] }
-    return if (peak.match + scores[best] < CELL_SURE) null else signals.cellOf(best, peak.root)
-  }
-
-  private fun tonesAt(wave: Wave, start: Int, offset: Int): Wave {
-    val part = turned(wave.part(start, start + CELL_SYMBOL)) { -2 * PI * (offset.toLong() * (start + it) % CELL_RATE) / CELL_RATE }
-    symbol.forward(part.i, part.q)
-    val bins = signals.tones.map { it.mod(CELL_SYMBOL) }
-    return Wave(FloatArray(bins.size) { part.i[bins[it]] }, FloatArray(bins.size) { part.q[bins[it]] }, wave.rate)
+    return if (peak.match + scores[best] < CELL_SURE) null else cellOf(best, peak.root)
   }
 
   // The first signal shows what the air did to each tone, which can then be taken out of the second.
-  private fun agreement(known: Wave, unknown: Wave, first: Wave, second: IntArray): Double {
+  private fun agreement(known: Wave, unknown: Wave, first: Wave, second: FloatArray): Double {
     var sumI = 0.0
     var sumQ = 0.0
     var total = 0.0
@@ -191,6 +63,200 @@ class Cells(override val group: String, private val signals: CellSignals) : Dete
   }
 }
 
+// 3GPP TS 36.211, section 6.11. The second signal differs between the two halves of a frame, so each number is in there twice.
+object Lte : TwoSignals {
+  override val tones = (-31..-1) + (1..31)
+  override val offsets = (-600_000..600_000 step 100_000).toList()
+  override val period = 9_600
+  override val repeats = 4
+  override val hope = 15.0
+  override val gap = -137
+  override val prefix = "B"
+
+  override val firsts = listOf(25, 29, 34).map { root ->
+    val angles = List(62) { n -> -PI * root * (if (n < 31) n * (n + 1) else (n + 1) * (n + 2)) / 63 }
+    Wave(FloatArray(62) { cos(angles[it]).toFloat() }, FloatArray(62) { sin(angles[it]).toFloat() }, 0.0)
+  }
+
+  override fun second(number: Int, root: Int, repeat: Int): FloatArray {
+    val part = number / 2 / 30
+    val row = (number / 2 + part * (part + 1) / 2) / 30
+    val mixed = number / 2 + row * (row + 1) / 2
+    val early = mixed % 31
+    val late = (early + mixed / 31 + 1) % 31
+    val (one, other) = if ((number + repeat) % 2 == 0) early to late else late to early
+    return FloatArray(62) {
+      val n = it / 2
+      if (it % 2 == 0) S[(n + one) % 31] * C[(n + root) % 31]
+      else S[(n + other) % 31] * C[(n + root + 3) % 31] * Z[(n + one % 8) % 31]
+    }
+  }
+
+  override fun cellOf(number: Int, root: Int) = 3 * (number / 2) + root
+
+  private val S = shifted("00001", 2, 0)
+  private val C = shifted("00001", 3, 0)
+  private val Z = shifted("00001", 4, 2, 1, 0)
+}
+
+// 3GPP TS 38.211, section 7.4.2. These sit on a raster of their own, at 50, 150 and 250 kHz above every 1.2 MHz.
+object Nr : TwoSignals {
+  override val tones = (-64..62).toList()
+  override val offsets = listOf(-50_000, 50_000, 150_000)
+  override val period = 38_400
+  override val repeats = 2
+  override val hope = 15.0
+  override val gap = 274
+  override val prefix = "n"
+
+  override val firsts = shifted("0110111", 4, 0).let { first ->
+    List(3) { root -> Wave(FloatArray(127) { first[(it + 43 * root) % 127] }, FloatArray(127), 0.0) }
+  }
+
+  override fun second(number: Int, root: Int, repeat: Int): FloatArray {
+    val one = 15 * (number / 112) + 5 * root
+    return FloatArray(127) { ONE[(it + one) % 127] * OTHER[(it + number % 112) % 127] }
+  }
+
+  override fun cellOf(number: Int, root: Int) = 3 * number + root
+
+  private val ONE = shifted("1000000", 4, 0)
+  private val OTHER = shifted("1000000", 1, 0)
+}
+
+// 3GPP TS 25.211 and 25.213. The masts of a network share one frequency, and start each slot with the same signal: a pattern of 16
+// chips, sent 16 times, some of those upside down. What tells the masts apart is a pilot that never stops, in one of 512 codes.
+// A sample is as long as two chips, so everything is compared with the even chips and with the odd ones. The root says which.
+object Umts : CellSignals {
+  private val PATTERN = signsOf(bitsOf("0000001101010110"))
+  private val FLIPS = signsOf(bitsOf("0001101100010100"))
+  private val sequences by lazy { shifted("100000000000000000", 7, 0) to shifted("111111111111111111", 10, 7, 5, 0) }
+
+  override val tones = (-64..63).toList()
+  override val offsets = (-500_000..500_000 step 200_000).toList()
+  override val period = 1_280
+  override val repeats = 60
+  override val hope = 2.0
+  override val prefix = "B"
+
+  override val firsts = List(2) { root ->
+    val chips = FloatArray(256) { (it - root).mod(256).let { n -> PATTERN[n % 16] * FLIPS[n / 16] / 16 } }
+    tonesOf(Wave(chips, FloatArray(256), 0.0), tones)
+  }
+
+  // Two slots show which code fits best, and two whole frames whether it really does.
+  override fun cellAt(peak: Peak, wave: Wave): Int? {
+    val long = centred(wave, peak.offset, peak.at + peak.root, 30 * period)
+    val short = long.part(0, 2 * period)
+    val code = (0 until 512).maxBy { shareOf(short, pilot(it, peak.root)) }
+    return code.takeIf { shareOf(long, pilot(it, peak.root)) > PILOT_SURE }
+  }
+
+  // One frame of the pilot with this code.
+  fun pilot(code: Int, root: Int): Wave {
+    val (x, y) = sequences
+    fun chips(from: Int) = FloatArray(15 * period) { x[from + 2 * it + 16 * code] * y[from + 2 * it] }
+    return Wave(chips(root), chips(root + 131_072), 0.0)
+  }
+
+  // How much of a signal is this pilot, in the slot of the frame where it fits best.
+  private fun shareOf(signal: Wave, pilot: Wave): Double {
+    val total = powerOf(signal, 0, signal.size) * signal.size * 2 * CELL_SYMBOL
+    return (0 until 15).maxOf { slot -> matchFrom(slot * period, signal, pilot) } / total
+  }
+
+  // Compares one moment at a time, as a small error of the dongle keeps turning the signal, and adds up what stays the same.
+  private fun matchFrom(start: Int, signal: Wave, pilot: Wave): Float {
+    val i = FloatArray(signal.size / CELL_SYMBOL)
+    val q = FloatArray(i.size)
+    for (moment in i.indices) {
+      val here = moment * CELL_SYMBOL
+      val there = (start + here) % pilot.size
+      var sumI = 0f
+      var sumQ = 0f
+      for (n in 0 until CELL_SYMBOL) {
+        sumI = sumI + signal.i[here + n] * pilot.i[there + n] + signal.q[here + n] * pilot.q[there + n]
+        sumQ = sumQ + signal.q[here + n] * pilot.i[there + n] - signal.i[here + n] * pilot.q[there + n]
+      }
+      i[moment] = sumI
+      q[moment] = sumQ
+    }
+    val turns = turnsOf(Wave(i, q, 0.0), 1)
+    return hypot(turns.i.sum(), turns.q.sum())
+  }
+}
+
+// A sequence where each bit follows from a few of the ones before it.
+private fun shifted(first: String, vararg taps: Int): FloatArray {
+  val bits = bitsOf(first).copyOf((1 shl first.length) - 1)
+  for (n in first.length until bits.size) bits[n] = taps.sumOf { bits[n - first.length + it] } % 2
+  return signsOf(bits)
+}
+
+private fun signsOf(bits: IntArray) = FloatArray(bits.size) { 1f - 2 * bits[it] }
+
+// The masts of 3G, 4G and 5G.
+class Cells(override val group: String, private val signals: CellSignals) : Detector {
+  // The first signal, made for one of the roots and shifted to a possible carrier, ready to compare with
+  private inner class Wanted(val offset: Int, val root: Int) {
+    val spectrum = spectrumFor(turned(symbolOf(signals.firsts[root], signals.tones)) { 2 * PI * offset * it / CELL_RATE })
+  }
+
+  private val fourier = Fourier(CELL_SEARCH)
+  private val wanted = signals.offsets.flatMap { offset -> signals.firsts.indices.map { Wanted(offset, it) } }
+
+  override fun detect(capture: Capture): List<Sighting> {
+    if (capture.wave.size < signals.repeats * signals.period + CELL_SYMBOL) return emptyList()
+    val peaks = search(capture.wave)
+    val best = peaks.maxByOrNull { it.match } ?: return emptyList()
+    return peaks.filter { it.offset == best.offset }.mapNotNull { sightingOf(it, capture) }.distinctBy { it.key }
+  }
+
+  private fun sightingOf(peak: Peak, capture: Capture): Sighting? {
+    val cell = signals.cellAt(peak, capture.wave) ?: return null
+    val hz = capture.hz + peak.offset
+    val band = if (hz < 790_000_000) "28 (700 MHz)" else if (hz < 900_000_000) "20 (800 MHz)" else "8 (900 MHz)"
+    val power = spectrumOf(capture.wave, 256).powerAt(peak.offset.toDouble(), 900_000.0)
+    return Sighting("$hz $cell", "Cell $cell", megahertz(hz), capture.level(power), mapOf("Band" to signals.prefix + band))
+  }
+
+  private fun spectrumFor(wave: Wave): Wave {
+    return Wave(wave.i.copyOf(CELL_SEARCH), wave.q.copyOf(CELL_SEARCH), wave.rate).also { fourier.forward(it.i, it.q) }
+  }
+
+  // The best match for every carrier and root, added up over a few repeats. Most places have no mast, so it gives up early.
+  private fun search(wave: Wave): List<Peak> {
+    val totals = wanted.map { FloatArray(signals.period) }
+    fun standsOut(total: FloatArray) = total.max() > signals.hope * total.average()
+    for (repeat in 0 until signals.repeats) {
+      if (2 * repeat == signals.repeats && totals.none(::standsOut)) return emptyList()
+      val from = repeat * signals.period
+      for (start in 0 until signals.period step CELL_STEP) {
+        val count = minOf(CELL_STEP, signals.period - start)
+        val part = wave.part(from + start, from + start + count + CELL_SYMBOL)
+        val energy = sumsOf(FloatArray(part.size) { part.i[it] * part.i[it] + part.q[it] * part.q[it] })
+        val spectrum = spectrumFor(part)
+        for (n in wanted.indices) addMatches(spectrum, wanted[n].spectrum, energy, totals[n], start, count)
+      }
+    }
+    return wanted.zip(totals).filter { (_, total) -> standsOut(total) }.map { (it, total) ->
+      val at = total.indices.maxBy { n -> total[n] }
+      Peak(it.offset, it.root, at, total[at].toDouble() / signals.repeats)
+    }
+  }
+
+  // Multiplying two spectra and going back compares them at every starting point at once.
+  private fun addMatches(one: Wave, other: Wave, energy: DoubleArray, total: FloatArray, start: Int, count: Int) {
+    val i = FloatArray(CELL_SEARCH) { one.i[it] * other.i[it] + one.q[it] * other.q[it] }
+    val q = FloatArray(CELL_SEARCH) { one.q[it] * other.i[it] - one.i[it] * other.q[it] }
+    fourier.backward(i, q)
+    val scale = 1f / CELL_SEARCH / CELL_SEARCH
+    for (n in 0 until count) {
+      total[start + n] += (i[n] * i[n] + q[n] * q[n]) * scale / (energy[n + CELL_SYMBOL] - energy[n] + 1e-9).toFloat()
+    }
+  }
+}
+
 // One moment of a signal made of tones.
 fun symbolOf(sizes: Wave, tones: List<Int>): Wave {
   val i = FloatArray(CELL_SYMBOL)
@@ -202,6 +268,18 @@ fun symbolOf(sizes: Wave, tones: List<Int>): Wave {
   }
   Fourier(CELL_SYMBOL).backward(i, q)
   return Wave(i, q, CELL_RATE.toDouble())
+}
+
+// The other way around.
+private fun tonesOf(moment: Wave, tones: List<Int>): Wave {
+  Fourier(moment.size).forward(moment.i, moment.q)
+  val bins = tones.map { it.mod(moment.size) }
+  return Wave(FloatArray(bins.size) { moment.i[bins[it]] }, FloatArray(bins.size) { moment.q[bins[it]] }, moment.rate)
+}
+
+// A part of a wave, with the signal that is this far from the middle moved to the middle.
+private fun centred(wave: Wave, offset: Int, from: Int, count: Int): Wave {
+  return turned(wave.part(from, from + count)) { -2 * PI * (offset.toLong() * (from + it) % CELL_RATE) / CELL_RATE }
 }
 
 const val GSM_RATE = 2_166_667

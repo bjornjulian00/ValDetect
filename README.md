@@ -49,6 +49,7 @@ On the Cellular tab, the masts of phone networks:
 |---|---|---|
 | 5G | 758 – 821, 925 – 960 | cell number, band |
 | 4G | 758 – 821, 925 – 960 | cell number, band |
+| 3G | 925 – 960 | cell number, band |
 | 2G | 921 – 960 | channel, colour code |
 
 Left out: DECT and the faster 5G bands, which the dongle cannot reach (it stops at 1766 MHz); and digital radio and television,
@@ -79,7 +80,8 @@ keystore in the `release` environment of this repository.
 
 ## Tested
 
-The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met a real dongle yet, nor the NFC tab a real badge.
+The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio and Cellular tabs have not met a real dongle yet,
+nor the NFC tab a real badge.
 
 * The dongle driver sends the same commands as the maker's own.
 * Real recordings of TETRA, DMR, FM radio with names, 2G, LoRa, ships, aircraft and smart meters all read right.
@@ -88,8 +90,8 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 * 5G reads right on signals made by [another 5G library](https://pypi.org/project/py3gpp/), and pagers read the same as in
   [multimon-ng](https://github.com/EliasOenal/multimon-ng) on signals we made. Neither has met a real mast yet.
 * Who calls whom on DMR reads the same as in [DSDcc](https://github.com/f4exb/dsdcc) on signals we made.
-* 4G, Z-Wave, privacy tones, wireless microphones, jammers and the encryption of TETRA are only tested on imitations made by our
-  own tests.
+* 3G, 4G, Z-Wave, privacy tones, wireless microphones, jammers and the encryption of TETRA are only tested on imitations we made
+  ourselves.
 * Badges are only tested on the answers in their maker's data sheets.
 * Building controls and 34 kinds of remotes and sensors read the same as in [rtl_433](https://github.com/merbanan/rtl_433), on signals
   we made and not yet on real ones. Any other remote or sensor is known by the shape of its signal only, and the app says so.
@@ -101,7 +103,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | File | Purpose | Lines of code |
 |---|---|---|
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
-| `Scanner.kt` | where to listen, for what, and going round | 178 |
+| `Scanner.kt` | where to listen, for what, and going round | 179 |
 | `Devices.kt` | what was heard lately | 57 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
 | `Dmr.kt` | digital walkie-talkies | 74 |
@@ -113,7 +115,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 194 |
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 221 |
 | `Jammers.kt` | GPS and alarm jammers | 35 |
-| `Masts.kt` | 5G, 4G, 2G and TETRA | 372 |
+| `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 450 |
 | `Badges.kt` | what a badge tells a reader | 85 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
 | `Glance.kt` | what goes on a card, and in which colour | 45 |
@@ -128,7 +130,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `WifiSource.kt` | Wi-Fi | 116 |
 | `BluetoothSource.kt` | Bluetooth | 97 |
 | `NfcSource.kt` | NFC | 72 |
-| **Total** | | **3,987** |
+| **Total** | | **4,066** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

@@ -77,6 +77,7 @@ class ScreenTest {
     cellular.hear("4G", "Cell 301", "796 MHz", -70, "Band" to "B20 (800 MHz)")
     cellular.hear("4G", "Cell 88", "806 MHz", -61, "Band" to "B20 (800 MHz)")
     cellular.hear("5G", "Cell 512", "763 MHz", -74, "Band" to "n28 (700 MHz)")
+    cellular.hear("3G", "Cell 123", "957.4 MHz", -79, "Band" to "B8 (900 MHz)")
     cellular.hear("2G", "Channel 62", "947.4 MHz", -66, "Use" to "Public network", "Colour code" to "3")
     cellular.toggle("4G")
     draw("cellular", cellular)

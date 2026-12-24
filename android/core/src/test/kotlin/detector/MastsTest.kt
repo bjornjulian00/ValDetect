@@ -48,7 +48,7 @@ class MastsTest {
   }
 
   // Random data, with the two signals where the standard puts them: moments 5 and 6 of a half frame for 4G, and 2 and 4 for 5G.
-  private fun cell(signals: CellSignals, number: Int, seed: Long): Wave {
+  private fun cell(signals: TwoSignals, number: Int, seed: Long): Wave {
     val random = Random(seed)
     val size = signals.tones.size
     fun data() = FloatArray(size) { if (random.nextBoolean()) 0.7f else -0.7f }
@@ -59,7 +59,7 @@ class MastsTest {
       val repeat = moment / (signals.period / 960 * 7)
       val place = moment % (signals.period / 960 * 7)
       val tones = when {
-        signals == Lte && place == 6 || signals == Nr && place == 2 -> signals.first(number % 3)
+        signals == Lte && place == 6 || signals == Nr && place == 2 -> signals.firsts[number % 3]
         signals == Lte && place == 5 -> second(Lte, number / 3 * 2, number % 3, repeat)
         signals == Nr && place == 4 -> second(Nr, number / 3, number % 3, repeat)
         else -> Wave(data(), data(), 0.0)
@@ -74,8 +74,8 @@ class MastsTest {
     return Wave(i, q, CELL_RATE.toDouble())
   }
 
-  private fun second(signals: CellSignals, number: Int, root: Int, repeat: Int) =
-    signals.second(number, root, repeat).let { s -> Wave(FloatArray(s.size) { s[it].toFloat() }, FloatArray(s.size), 0.0) }
+  private fun second(signals: TwoSignals, number: Int, root: Int, repeat: Int) =
+    signals.second(number, root, repeat).let { Wave(it, FloatArray(it.size), 0.0) }
 
   @Test
   fun finds4G() {
@@ -98,6 +98,37 @@ class MastsTest {
     assertEquals("763.35 MHz", found.where)
     assertEquals("n28 (700 MHz)", found.facts["Band"])
     assertEquals(0, Cells("4G", Lte).detect(air.capture()).size)
+  }
+
+  // A pilot, the signal at the start of each slot, and much more that means nothing here.
+  private fun cell3G(code: Int): Wave {
+    val pilot = Umts.pilot(code, 0)
+    val first = symbolOf(Umts.firsts[0], Umts.tones)
+    val random = Random(code.toLong())
+    fun mix(pilot: FloatArray, first: FloatArray) = FloatArray(4 * pilot.size) { n ->
+      0.3f * pilot[n % pilot.size] + 4 * first.getOrElse(n % Umts.period) { 0f } + 0.8f * random.nextGaussian().toFloat()
+    }
+    return Wave(mix(pilot.i, first.i), mix(pilot.q, first.q), CELL_RATE.toDouble())
+  }
+
+  @Test
+  fun finds3G() {
+    val air = Air(957_700_000, CELL_RATE, 0.042)
+    air.add(cell3G(123), 957_400_600, -30.0, 0.0013)
+    val found = Cells("3G", Umts).detect(air.capture()).single()
+    assertEquals("Cell 123", found.name)
+    assertEquals("957.4 MHz", found.where)
+    assertEquals("B8 (900 MHz)", found.facts["Band"])
+    assertEquals(0, Cells("4G", Lte).detect(air.capture()).size)
+    assertEquals(0, Cells("3G", Umts).detect(Air(957_700_000, CELL_RATE, 0.042).capture()).size)
+  }
+
+  // As made by a script of its own, straight from the standard.
+  @Test
+  fun makesTheCodesOf3G() {
+    val pilot = Umts.pilot(123, 0)
+    assertEquals("00111100100001011010010100010101", pilot.i.take(32).joinToString("") { if (it > 0) "0" else "1" })
+    assertEquals("01000101000000111101101011100100", pilot.q.take(32).joinToString("") { if (it > 0) "0" else "1" })
   }
 
   private val tetra = Tetra("TETRA", channelsFrom(390_012_500, 394_987_500, 25_000))
