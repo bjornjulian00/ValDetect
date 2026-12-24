@@ -54,7 +54,7 @@ class ScreenTest {
     radio.show(isOn = null, tuned = "446.1 MHz")
     radio.hear("Aircraft", "KLM1023", "ICAO 484CB8", -52, "Altitude" to "11000 ft (3353 m)", "Speed" to "310 kt (574 km/h)")
     radio.hear("Aircraft", "RYR4KP", "ICAO 4CA8E5", -71, "Altitude" to "38000 ft (11582 m)")
-    radio.hear("TETRA", "393.1125 MHz", "Network 204-1234", -64, "Country code" to "204")
+    radio.hear("TETRA", "393.1125 MHz", "Network 204-1234", -64, "Encryption" to "Offered by the network")
     radio.hear("PMR446", "Channel 4", "446.0438 MHz", -48, "Type" to "Analogue FM", "Privacy tone" to "88.5 Hz", "Encryption" to "None")
     radio.hear("PMR446", "Channel 7", "446.0813 MHz", -66, "Type" to "DMR")
     radio.hear("Smart meters", "Water meter", "BMT 18161270", -77, "Encryption" to "None")

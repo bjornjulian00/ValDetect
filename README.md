@@ -28,7 +28,7 @@ It is made for Europe and needs Android 17.
 | Airband | 118 – 137 | channels in use |
 | Ships | 162 | name, number, type, speed, course, destination |
 | Marine radio | 156 – 162 | busy channels |
-| TETRA | 390 – 395, 420 – 430 | country, network, colour code |
+| TETRA | 390 – 395, 420 – 430 | country, network, area, colour code, and whether the network is encrypted |
 | PMR446 | 446 | channel, privacy tone, or DMR colour code |
 | Business radio | 450 – 470 | the same, for shops, taxis and building sites |
 | Pagers | 169.4 – 169.8, 448 – 470 | P2000 and other networks: the numbers called, and whether anyone can read along |
@@ -77,7 +77,8 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
   analogue.
 * 5G reads right on signals made by [another 5G library](https://pypi.org/project/py3gpp/), and pagers read the same as in
   [multimon-ng](https://github.com/EliasOenal/multimon-ng) on signals we made. Neither has met a real mast yet.
-* 4G, Z-Wave, privacy tones, wireless microphones and jammers are only tested on imitations made by our own tests.
+* 4G, Z-Wave, privacy tones, wireless microphones, jammers and the encryption of TETRA are only tested on imitations made by our
+  own tests.
 * Badges are only tested on the answers in their maker's data sheets.
 * Building controls and 34 kinds of remotes and sensors read the same as in [rtl_433](https://github.com/merbanan/rtl_433), on signals
   we made and not yet on real ones. Any other remote or sensor is known by the shape of its signal only, and the app says so.
@@ -100,7 +101,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 194 |
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 221 |
 | `Jammers.kt` | GPS and alarm jammers | 35 |
-| `Masts.kt` | 5G, 4G, 2G and TETRA | 359 |
+| `Masts.kt` | 5G, 4G, 2G and TETRA | 372 |
 | `Badges.kt` | what a badge tells a reader | 85 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
 | `Glance.kt` | what goes on a card, and in which colour | 51 |
@@ -115,7 +116,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `WifiSource.kt` | Wi-Fi | 115 |
 | `BluetoothSource.kt` | Bluetooth | 97 |
 | `NfcSource.kt` | NFC | 72 |
-| **Total** | | **3,925** |
+| **Total** | | **3,938** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

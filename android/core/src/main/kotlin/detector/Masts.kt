@@ -276,11 +276,11 @@ const val TETRA_SURE = 0.95  // One wrong symbol in the short training still sco
 const val MOST_DRIFT = 0.4   // Radians a symbol, about 1,100 Hz off frequency
 const val TETRA_SLOTS = 3    // Ordinary slots to see before calling something TETRA without its announcement
 const val SYNC_TRAINING = "11000001100111001110100111000001100111"
-val SLOT_TRAINING = listOf("1101000011101001110100", "0111101001000011011110")
+val SLOT_TRAINING = listOf("1101000011101001110100", "0111101001000011011110")  // For a slot that is whole, and one in two halves
 val TETRA_CODE = intArrayOf(0b10011, 0b11101, 0b10111, 0b11011)
 
-// The digital network of emergency services, airports and transport. Only what every mast announces about itself is
-// read: country, network and colour code. EN 300 392-2, chapters 8 and 9.
+// The digital network of emergency services, airports and transport. Only what every mast announces about itself is read: which
+// network it is, and whether that is encrypted. EN 300 392-2, chapters 8, 9, 18 and 21.
 class Tetra(group: String, channels: List<Channel>) : ChannelDetector(group, channels, 25_000.0, 4096) {
   private class Match(val start: Int, val drift: Double)
 
@@ -316,41 +316,54 @@ class Tetra(group: String, channels: List<Channel>) : ChannelDetector(group, cha
     return found
   }
 
-  private fun findAnnouncement(turns: Wave): Map<String, String>? {
-    val bits = matches(turns, SYNC_TRAINING).firstNotNullOfOrNull { match ->
-      val start = match.start - 60 * TETRA_SYMBOL  // It is the 60 symbols just before the training
-      if (start < 0) null else (0..2).firstNotNullOfOrNull { decodeBlock(bitsAt(turns, start + it, match.drift)) }
+  private fun findAnnouncement(turns: Wave): Map<String, String?>? {
+    val syncs = matches(turns, SYNC_TRAINING)
+    val network = syncs.firstNotNullOfOrNull { blockAt(turns, it, -60, 60, 11) } ?: return null
+    val (country, code, colour) = listOf(numberFrom(network, 31, 10), numberFrom(network, 41, 14), numberFrom(network, 4, 6))
+
+    // What it offers is in the last part of some slots, scrambled with the network's own numbers
+    val scrambling = (country shl 22) or (code shl 8) or (colour shl 2) or 3
+    val places = syncs.map { it to 34 } + matches(turns, SLOT_TRAINING[1]).map { it to 19 }
+    val offer = places.firstNotNullOfOrNull { (match, away) ->
+      blockAt(turns, match, away, 108, 101, scrambling)?.takeIf { numberFrom(it, 0, 4) == 8 }
     }
-    if (bits == null) return null
     return mapOf(
-      "Country code" to numberFrom(bits, 31, 10).toString(),
-      "Network code" to numberFrom(bits, 41, 14).toString(),
-      "Colour code" to numberFrom(bits, 4, 6).toString())
+      "Country code" to "$country",
+      "Network code" to "$code",
+      "Colour code" to "$colour",
+      "Location area" to offer?.let { "${numberFrom(it, 82, 14)}" },
+      "Encryption" to offer?.let { if (it[122] == 1) "Offered by the network" else "None" })
   }
 
-  private fun bitsAt(turns: Wave, start: Int, drift: Double): IntArray {
-    val upright = turned(turns.part(start, start + 60 * TETRA_SYMBOL)) { -drift }
-    return IntArray(120) { if ((if (it % 2 == 0) upright.q else upright.i)[it / 2 * TETRA_SYMBOL] < 0) 1 else 0 }
+  // The message in the symbols this far from the training. Null if the check sum is wrong.
+  private fun blockAt(turns: Wave, match: Match, away: Int, symbols: Int, shuffle: Int, scrambling: Int = 3): IntArray? {
+    val start = match.start + away * TETRA_SYMBOL
+    if (start < 0 || start + symbols * TETRA_SYMBOL + 2 > turns.size) return null
+    return (0..2).firstNotNullOfOrNull { late ->
+      val upright = turned(turns.part(start + late, start + late + symbols * TETRA_SYMBOL)) { -match.drift }
+      val bits = IntArray(2 * symbols) { if ((if (it % 2 == 0) upright.q else upright.i)[it / 2 * TETRA_SYMBOL] < 0) 1 else 0 }
+      decodeBlock(bits, shuffle, scrambling)
+    }
   }
 
-  // Undoes the scrambling, shuffling and error correction. Null if the check sum is wrong.
-  private fun decodeBlock(received: IntArray): IntArray? {
-    val scramble = tetraScramble(received.size)
-    val coded = IntArray(4 * 80) { UNKNOWN }
+  // Undoes the scrambling, shuffling and error correction.
+  private fun decodeBlock(received: IntArray, shuffle: Int, scrambling: Int): IntArray? {
+    val scramble = tetraScramble(received.size, scrambling)
+    val coded = IntArray(received.size / 3 * 8) { UNKNOWN }
     for (n in 1..received.size) {
-      val from = (11 * n) % 120
+      val from = (shuffle * n) % received.size
       coded[tetraKept(n)] = received[from] xor scramble[from]
     }
-    return mostLikely(coded, TETRA_CODE).takeIf { remainder(it, 0, 76, 0x1021, 16, 0xffff) == 0x1d0f }
+    return mostLikely(coded, TETRA_CODE).takeIf { remainder(it, 0, it.size - 4, 0x1021, 16, 0xffff) == 0x1d0f }
   }
 }
 
 // Of every eight coded bits only the first, second and fifth are sent.
 fun tetraKept(n: Int) = 8 * ((n - 1) / 3) + intArrayOf(0, 1, 4)[(n - 1) % 3]
 
-fun tetraScramble(count: Int): IntArray {
+fun tetraScramble(count: Int, first: Int): IntArray {
   val taps = intArrayOf(32, 26, 23, 22, 16, 12, 11, 10, 8, 7, 5, 4, 2, 1)
-  var register = 3
+  var register = first
   return IntArray(count) {
     val bit = taps.fold(0) { sum, tap -> sum xor (register ushr (32 - tap)) }
     register = (register ushr 1) or (bit shl 31)
