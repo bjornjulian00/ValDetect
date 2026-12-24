@@ -12,19 +12,49 @@ const val CELL_ROOM = 2 * 168       // Second signals to tell apart
 const val CELL_SURE = 0.55          // How well both signals match, added up. Noise stays under 0.48
 const val PILOT_SURE = 0.003        // How much of what is heard is the pilot of 3G. In noise that stays under 0.0015
 
-// A band that phones use in Europe: its number, the name everyone uses, from where to where masts send in MHz, and its first channel in 4G.
-class Band(val number: Int, val name: Int, val from: Int, val to: Int, first: Int?, val numberIn5G: Int = number) {
+// A band that phones use: its number, from where to where masts send in MHz, and its first channel in 4G if it has any.
+class Band(val number: Int, private val from: Int, private val to: Int, first: Int? = null) {
+  val megahertz = from until to
   val channels = if (first == null) IntRange.EMPTY else first until first + 10 * (to - from)  // One every 100 kHz
+
+  fun hzOf(channel: Int) = from * 1_000_000L + (channel - channels.first) * 100_000L
 }
 
-val BANDS = listOf(
-  Band(28, 700, 758, 788, 9210), Band(20, 800, 791, 821, 6150), Band(8, 900, 925, 960, 3450), Band(32, 1500, 1452, 1496, 9920, 75),
-  Band(3, 1800, 1805, 1880, 1200), Band(1, 2100, 2110, 2170, 0), Band(40, 2300, 2300, 2400, 38650), Band(38, 2600, 2570, 2620, 37750),
-  Band(7, 2600, 2620, 2690, 2750), Band(78, 3500, 3400, 3800, null))
+// Some overlap, so those of Europe come before those of America.
+private val BANDS = listOf(
+  Band(20, 791, 821, 6150), Band(28, 758, 803, 9210), Band(8, 925, 960, 3450), Band(75, 1432, 1517), Band(32, 1452, 1496, 9920),
+  Band(3, 1805, 1880, 1200), Band(1, 2110, 2170, 0), Band(40, 2300, 2400, 38650), Band(38, 2570, 2620, 37750), Band(7, 2620, 2690, 2750),
+  Band(78, 3300, 3800),
+  Band(71, 617, 652, 68586), Band(29, 717, 728, 9660), Band(12, 729, 746, 5010), Band(17, 734, 746, 5730), Band(13, 746, 756, 5180),
+  Band(14, 758, 768, 5280), Band(26, 859, 894, 8690), Band(5, 869, 894, 2400), Band(25, 1930, 1995, 8040), Band(2, 1930, 1990, 600),
+  Band(66, 2110, 2200, 66436), Band(4, 2110, 2155, 1950), Band(30, 2350, 2360, 9770), Band(41, 2496, 2690, 39650),
+  Band(48, 3550, 3700, 55240), Band(77, 3300, 4200), Band(46, 5150, 5925, 46790))
 
-fun bandAt(hz: Number, group: String): String? {
-  val band = BANDS.find { hz.toLong() / 1_000_000 in it.from until it.to } ?: return null
-  return (if (group == "5G") "n${band.numberIn5G}" else "B${band.number}") + " (${band.name} MHz)"
+fun bandAt(hz: Number) = BANDS.find { (hz.toLong() / 1_000_000).toInt() in it.megahertz }?.number
+
+fun bandOf4G(channel: Int) = BANDS.find { channel in it.channels }
+
+fun bandName(group: String, number: Int?) = number?.let { if (group == "5G") "n$it" else "B$it" }
+
+// From the number of a channel to its frequency. 3GPP TS 38.104, 25.104 and 45.005.
+fun hzOf5G(channel: Int) = when (channel) {
+  in 1..599_999 -> channel * 5_000L
+  in 600_000..2_016_666 -> 3_000_000_000 + (channel - 600_000) * 15_000L
+  in 2_016_667..3_279_165 -> 24_250_080_000 + (channel - 2_016_667) * 60_000L
+  else -> null
+}
+
+fun hzOf3G(channel: Int) = when (channel) {
+  in 2_937..3_088 -> 340_000_000 + channel * 200_000L
+  in 10_562..10_838 -> channel * 200_000L
+  else -> null
+}
+
+fun hzOf2G(channel: Int) = when (channel) {
+  in 0..124 -> 935_000_000 + channel * 200_000L
+  in 512..885 -> 1_805_200_000 + (channel - 512) * 200_000L
+  in 955..1_023 -> 935_000_000 + (channel - 1_024) * 200_000L
+  else -> null
 }
 
 // A place where the first signal of a cell seems to be.
@@ -227,7 +257,7 @@ class Cells(override val group: String, private val signals: CellSignals) : Dete
     val cell = signals.cellAt(peak, capture.wave) ?: return null
     val hz = capture.hz + peak.offset
     val power = spectrumOf(capture.wave, 256).powerAt(peak.offset.toDouble(), 900_000.0)
-    return Sighting("$hz $cell", "Cell $cell", megahertz(hz), capture.level(power), mapOf("Band" to bandAt(hz, group)))
+    return Sighting("$hz $cell", "Cell $cell", megahertz(hz), capture.level(power), mapOf("Band" to bandName(group, bandAt(hz))))
   }
 
   private fun spectrumFor(wave: Wave): Wave {

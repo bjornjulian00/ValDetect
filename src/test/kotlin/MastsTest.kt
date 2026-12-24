@@ -82,9 +82,9 @@ class MastsTest {
     val capture = air.capture()
     val old = Cells("4G", Lte).detect(capture)
     assertEquals(setOf("Cell 301, 806 MHz", "Cell 77, 806 MHz"), old.map { "${it.name}, ${it.where}" }.toSet())
-    assertEquals("B20 (800 MHz)", old[0].facts["Band"])
+    assertEquals("B20", old[0].facts["Band"])
     val new = Cells("5G", Nr).detect(capture).single()
-    assertEquals("Cell 1007, 806.55 MHz, n20 (800 MHz)", "${new.name}, ${new.where}, ${new.facts["Band"]}")
+    assertEquals("Cell 1007, 806.55 MHz, n20", "${new.name}, ${new.where}, ${new.facts["Band"]}")
   }
 
   // A pilot, the signal at the start of each slot, and much more that means nothing here.
@@ -105,7 +105,7 @@ class MastsTest {
     val found = Cells("3G", Umts).detect(air.capture()).single()
     assertEquals("Cell 123", found.name)
     assertEquals("957.4 MHz", found.where)
-    assertEquals("B8 (900 MHz)", found.facts["Band"])
+    assertEquals("B8", found.facts["Band"])
     assertEquals(0, Cells("4G", Lte).detect(air.capture()).size)
     assertEquals(0, Cells("3G", Umts).detect(Air(957_700_000, CELL_RATE, 0.042).capture()).size)
   }
@@ -116,6 +116,16 @@ class MastsTest {
     val pilot = Umts.pilot(123, 0)
     assertEquals("00111100100001011010010100010101", pilot.i.take(32).joinToString("") { if (it > 0) "0" else "1" })
     assertEquals("01000101000000111101101011100100", pilot.q.take(32).joinToString("") { if (it > 0) "0" else "1" })
+  }
+
+  @Test
+  fun knowsWhereAChannelIs() {
+    fun placeOf4G(channel: Int) = bandOf4G(channel)?.let { "${bandName("4G", it.number)}, ${megahertz(it.hzOf(channel))}" }
+    assertEquals(listOf("B20, 806 MHz", "B3, 1815 MHz", "B66, 2145 MHz", null), listOf(6_300, 1_300, 66_786, 30_000).map(::placeOf4G))
+    assertEquals(listOf(3_540_000_000, 627_250_000, 28_000_080_000, null), listOf(636_000, 125_450, 2_079_167, Int.MAX_VALUE).map(::hzOf5G))
+    assertEquals(listOf("n78", "n41", "n71", null), listOf(3_540_000_000, 2_520_000_000, 627_250_000, 28_000_080_000).map { bandName("5G", bandAt(it)) })
+    assertEquals(listOf(957_400_000L, 2_152_600_000L, null), listOf(3_087, 10_763, 0).map(::hzOf3G))
+    assertEquals(listOf(942_600_000L, 1_805_200_000L, 925_200_000L, null), listOf(38, 512, 975, 300).map(::hzOf2G))
   }
 
   private val tetra = Tetra("TETRA", channelsFrom(390_012_500, 394_987_500, 25_000))
