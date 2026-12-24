@@ -45,9 +45,9 @@ class ScreenTest {
   private val bluetooth = Pretend(context, "Bluetooth", R.drawable.bluetooth, "dBm", BLUETOOTH_ICONS)
   private val nfc = Pretend(context, "NFC", R.drawable.contactless, "")
 
-  private fun draw(name: String, tab: Int) = captureRoboImage("build/pictures/$name${if (isNight()) "" else "-light"}.png") { Screen(listOf(radio, wifi, bluetooth, nfc), tab) }
+  private var look = ""
 
-  private fun isNight() = context.resources.configuration.isNightModeActive
+  private fun draw(name: String, tab: Int) = captureRoboImage("build/pictures/$name$look.png") { Screen(listOf(radio, wifi, bluetooth, nfc), tab) }
 
   @Test
   fun radio() {
@@ -123,6 +123,15 @@ class ScreenTest {
   @Test
   @Config(qualifiers = "w411dp-h891dp-notnight-xxhdpi")
   fun light() {
+    look = "-light"
+    wifi()
+  }
+
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-night-xxhdpi")
+  fun smallPhoneWithBigLetters() {
+    look = "-big"
+    RuntimeEnvironment.setFontScale(1.3f)
     wifi()
   }
 
