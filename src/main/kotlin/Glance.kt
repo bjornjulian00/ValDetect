@@ -7,19 +7,23 @@ enum class Tone { PLAIN, SIDE_DOOR, SAFE, COMPANY, WEAK, ALERT }
 
 data class Mark(val text: String, val tone: Tone = Tone.PLAIN)
 
+// A card starts with a block, as loud as its loudest mark. That holds a number or else a picture, and a note below it.
+class Card(val title: String, val marks: List<Mark>, val rest: String = "", val number: String = "", val note: String = "",
+  val tone: Tone = marks.firstOrNull()?.tone ?: Tone.PLAIN)
+
 private val SECURITY = mapOf("Open" to Tone.ALERT, "WEP" to Tone.ALERT, "WPA" to Tone.ALERT, "WPA2" to Tone.WEAK, "WPA2/3" to Tone.WEAK,
   "OWE" to Tone.WEAK, "WPA3" to Tone.SAFE, "WPA2-E" to Tone.COMPANY, "WPA3-E" to Tone.COMPANY)
 private val PLAIN = listOf("Standard", "Type", "Altitude", "Speed", "Activity", "Button", "Command", "State", "Window", "Spreading factor",
   "Programme", "Protocol")
 
-fun channelOf(device: Device) = device.facts["Channel"] ?: device.name.substringAfter("Channel ", "").substringBefore(' ')
-
-// The rest of the facts wait in the details.
+// The loudest first. The rest of the facts wait in the details.
 fun marksOf(facts: Map<String, String>) = facts.mapNotNull { (label, value) -> markOf(label, value) }.sortedByDescending { it.tone }
 
 private fun markOf(label: String, value: String): Mark? = when (label) {
   "Security" -> Mark(value, SECURITY[value] ?: Tone.PLAIN)
   "WPS" -> Mark("WPS", Tone.SIDE_DOOR)
+  "Channel" -> Mark("Ch $value")
+  "Band" -> Mark(value)
   "Clients" -> Mark(if (value == "1") "1 client" else "$value clients")
   "Encryption" -> encryptionMark(value)
   "Code" -> if (value.startsWith("Fixed")) Mark("Fixed code", Tone.ALERT) else Mark("Rolling code", Tone.SAFE)

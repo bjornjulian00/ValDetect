@@ -2,9 +2,8 @@ package nl.valdetect
 
 import android.app.Activity
 import android.content.Context
-import android.nfc.NfcAdapter
+import android.nfc.*
 import android.nfc.NfcAdapter.*
-import android.nfc.Tag
 import android.nfc.tech.*
 import android.provider.Settings
 
@@ -28,7 +27,7 @@ class NfcSource(context: Context) : Source(context, "NFC", R.drawable.contactles
       reader = null
       return
     }
-    if (devices.all().isEmpty()) problem = Problem("Hold a badge against the phone")
+    if (devices.all().isEmpty()) problem = Note("Hold a badge against the phone")
     if (reader == activity) return
     reader = activity
     activity?.let { adapter?.enableReaderMode(it, ::read, ANY_BADGE or QUIETLY, null) }
@@ -53,7 +52,7 @@ class NfcSource(context: Context) : Source(context, "NFC", R.drawable.contactles
       badgeFrom(standard, hex(number), kind, hex(smart?.historicalBytes)) { if (link == null) "" else ask(link, it) }
     }
     devices.hear(found.name, found)
-    unfolded = setOf(found.name)
+    unfolded = found.name
     opened = found.key
   }
 

@@ -1,9 +1,8 @@
 package nl.valdetect
 
 import android.content.Context
-import android.net.wifi.ScanResult
+import android.net.wifi.*
 import android.net.wifi.WifiInfo.*
-import android.net.wifi.WifiManager
 import android.os.SystemClock
 import android.provider.Settings
 
@@ -29,7 +28,6 @@ val WPS_FIELDS = mapOf(0x1021 to "Maker", 0x1023 to "Model")
 
 // Access points, grouped by network.
 class WifiSource(context: Context, private val makers: Makers) : Source(context, "Wi-Fi", R.drawable.wifi, "dBm", LOCATION) {
-  override val parts = "APs"
   private val wifi = context.getSystemService(WifiManager::class.java)
   private var scannedAt = -THROTTLED_MILLIS
   private var heardUpTo = 0L
@@ -48,6 +46,17 @@ class WifiSource(context: Context, private val makers: Makers) : Source(context,
 
   override fun switchPlace() = Settings.Panel.ACTION_WIFI
 
+  // There are so many of these that they stay calm: a network only has the picture, and each access point below it only its band.
+  override fun cardOf(group: String, devices: List<Device>): Card {
+    return Card(group, super.cardOf(group, devices).marks + Mark("${devices.size} APs"), tone = Tone.PLAIN)
+  }
+
+  override fun cardOf(device: Device, isAlone: Boolean): Card {
+    if (isAlone) return Card(device.group, marksOf(device.facts - "Standard"), device.where, tone = Tone.PLAIN)
+    val card = super.cardOf(device, false)
+    return Card(card.title, card.marks, number = card.note.substringBefore(' '), note = "GHz", tone = Tone.PLAIN)
+  }
+
   private fun hear(result: ScanResult) {
     val beacon = result.informationElements.map { element ->
       beaconFacts(element.id, ByteArray(element.bytes.remaining()).also { element.bytes.get(it) })
@@ -55,12 +64,12 @@ class WifiSource(context: Context, private val makers: Makers) : Source(context,
     val network = readable(result.wifiSsid?.bytes?.decodeToString()).ifEmpty { "Hidden network" }
     val maker = readable(beacon["Maker"]).ifEmpty { makers.of(result.BSSID) }
     val name = readable(beacon["AP name"]).ifEmpty { network }
-    devices.hear(network, Sighting(result.BSSID, name, maker.orEmpty(), result.level, beacon + mapOf(
+    devices.hear(network, Sighting(result.BSSID, name, maker.orEmpty(), result.level, mapOf(
       "BSSID" to result.BSSID,
       "Maker" to maker,
       "Security" to securityOf(result),
       "Channel" to "${ScanResult.convertFrequencyMhzToChannelIfSupported(result.frequency)}",
-      "Band" to bandOf(result.frequency),
+      "Band" to bandOf(result.frequency)) + (beacon - "Maker") + mapOf(
       "Standard" to STANDARDS[result.wifiStandard],
       "Channel width" to WIDTHS.getOrNull(result.channelWidth))))
   }

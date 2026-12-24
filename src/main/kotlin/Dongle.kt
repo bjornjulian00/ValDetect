@@ -8,7 +8,7 @@ const val SETTLE_SECONDS = 0.01
 const val USB_BLOCK = 1
 const val SYSTEM_BLOCK = 2
 const val BUS_BLOCK = 6
-const val SHIFTER_PIN = 5  // Low turns on the part that moves short wave up, which we never use
+const val SHIFTER_PIN = 1 shl 5  // Low turns on the part that moves short wave up, which we never use
 
 const val TUNER_ADDRESS = 0x74
 const val TUNER_REPLY = 0x96
@@ -138,7 +138,7 @@ class Chip(private val usb: UsbLink) {
     for (address in 0x15..0x1b) write(1, address, 0x00)
     for (n in SHAPING_FILTER.indices) write(1, 0x1c + n, SHAPING_FILTER[n])
     for ((place, value) in CHIP_SETTINGS) write(place shr 8, place and 0xff, value)
-    raisePin(SHIFTER_PIN)
+    raiseShifterPin()
   }
 
   fun stop() = writeBlock(SYSTEM_BLOCK, 0x3000, 0x20)
@@ -169,11 +169,11 @@ class Chip(private val usb: UsbLink) {
     write(1, 0x01, 0x10)
   }
 
-  private fun raisePin(pin: Int) {
+  private fun raiseShifterPin() {
     fun read(address: Int) = usb.ask(address, SYSTEM_BLOCK shl 8, 1)[0].toInt() and 0xff
-    writeBlock(SYSTEM_BLOCK, 0x3004, read(0x3004) and (1 shl pin).inv())
-    writeBlock(SYSTEM_BLOCK, 0x3003, read(0x3003) or (1 shl pin))
-    writeBlock(SYSTEM_BLOCK, 0x3001, read(0x3001) or (1 shl pin))
+    writeBlock(SYSTEM_BLOCK, 0x3004, read(0x3004) and SHIFTER_PIN.inv())
+    writeBlock(SYSTEM_BLOCK, 0x3003, read(0x3003) or SHIFTER_PIN)
+    writeBlock(SYSTEM_BLOCK, 0x3001, read(0x3001) or SHIFTER_PIN)
   }
 }
 

@@ -1,17 +1,12 @@
 package nl.valdetect
 
 import android.app.PendingIntent
-import android.content.Context
-import android.content.Intent
-import android.hardware.usb.UsbDevice
-import android.hardware.usb.UsbManager
-import android.hardware.usb.UsbRequest
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.content.*
+import android.hardware.usb.*
+import android.media.*
+import androidx.compose.runtime.*
 import java.nio.ByteBuffer
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeoutException
+import java.util.concurrent.*
 
 const val REALTEK = 0x0bda
 const val RTL2832U = 0x2838
@@ -21,7 +16,7 @@ const val STREAM_TIMEOUT = 1000L
 const val BLOCKS = 16
 const val BLOCK_BYTES = 64 * 1024
 
-val RADIO_ICONS = mapOf(
+val SDR_ICONS = mapOf(
   "Aircraft" to R.drawable.flight, "Airband" to R.drawable.headset, "Ships" to R.drawable.boat, "Marine radio" to R.drawable.anchor,
   "TETRA" to R.drawable.police, "PMR446" to R.drawable.walkie, "Business radio" to R.drawable.shop, "Pagers" to R.drawable.bell,
   "Wireless microphones" to R.drawable.microphone, "LoRa" to R.drawable.hub, "Smart meters" to R.drawable.meter,
@@ -31,38 +26,36 @@ val RADIO_ICONS = mapOf(
 private val DONGLE_WORKER = Executors.newSingleThreadExecutor()  // There is one dongle, so the next tab waits until the last one lets go
 
 // What the dongle hears. It goes round all groups, or stays with the one that is folded out, or the device that is opened.
-open class RadioSource(context: Context, name: String, icon: Int, private val round: Round) :
-  Source(context, name, icon, "dB", emptyList(), RADIO_ICONS, DONGLE_WORKER) {
+open class DongleSource(context: Context, name: String, icon: Int, private val round: Round) :
+  Source(context, name, icon, "dB", emptyList(), SDR_ICONS, DONGLE_WORKER) {
   protected open val withoutDongle = "No RTL-SDR dongle connected"
   private val usb = context.getSystemService(UsbManager::class.java)
+  private var tuned by mutableStateOf<Int?>(null)  // Where it listens right now
+
+  override val notes get() = listOfNotNull(problem ?: tuned?.let { Note("Listening at ${megahertz(it)}") })
 
   override fun order(found: Set<String>) = round.groups.sortedBy { it !in found }
 
-  override fun toggle(group: String) {
-    playing = null
-    unfolded = if (group in unfolded) emptySet() else setOf(group)
-  }
-
   override fun listen() {
     playing = null
-    tuned = ""
+    tuned = null
     val device = usb.deviceList.values.find { it.vendorId == REALTEK && it.productId == RTL2832U }
     if (device == null) {
-      problem = Problem(withoutDongle)
+      problem = Note(withoutDongle)
       devices.forgetBefore(clock())
       return
     }
     if (!usb.hasPermission(device)) {
       val intent = Intent("nl.valdetect.USB").setPackage(context.packageName)
       val answer = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-      problem = Problem("The dongle needs your permission", "Allow") { usb.requestPermission(device, answer) }
+      problem = Note("The dongle needs your permission", "Allow") { usb.requestPermission(device, answer) }
       return
     }
     problem = null
     try {
       scan(device)
     } catch (lost: DongleLost) {
-      problem = Problem("Dongle lost, retrying")
+      problem = Note("Dongle lost, retrying")
     }
   }
 
@@ -72,12 +65,12 @@ open class RadioSource(context: Context, name: String, icon: Int, private val ro
     try {
       val dongle = Dongle(link)
       if (!dongle.start()) {
-        problem = Problem("Not an RTL-SDR Blog V4")
+        problem = Note("Not an RTL-SDR Blog V4")
         return
       }
-      val scanner = Scanner(dongle, round.stops, devices, { tuned = megahertz(it) }) { speaker.write(it, 0, it.size) }
+      val scanner = Scanner(dongle, round.stops, devices, { tuned = it }) { speaker.write(it, 0, it.size) }
       while (isOnScreen) {
-        scanner.lockedTo = unfolded.singleOrNull() ?: ""
+        scanner.lockedTo = unfolded
         scanner.following = opened
         scanner.station = playing
         scanner.step()

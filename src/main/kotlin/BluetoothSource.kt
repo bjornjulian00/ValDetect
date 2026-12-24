@@ -1,15 +1,10 @@
 package nl.valdetect
 
-import android.Manifest.permission.BLUETOOTH_CONNECT
-import android.Manifest.permission.BLUETOOTH_SCAN
-import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothDevice
-import android.bluetooth.BluetoothManager
-import android.bluetooth.le.BluetoothLeScanner
-import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanResult
-import android.bluetooth.le.ScanSettings
+import android.Manifest.permission.*
+import android.bluetooth.*
+import android.bluetooth.le.*
 import android.content.Context
+import androidx.compose.runtime.*
 import java.util.concurrent.ConcurrentLinkedQueue
 
 const val FORGET_MILLIS = 60_000L
@@ -28,10 +23,7 @@ class BluetoothSource(context: Context, private val makers: Makers) :
   private val heard = ConcurrentLinkedQueue<ScanResult>()
   private val adverts = Recent<String, Advert>(DEVICES_KEPT)
   @Volatile private var restartAt = 0L
-
-  init {
-    isActive = false
-  }
+  private var isActive by mutableStateOf(false)
 
   private val ears = object : ScanCallback() {
     override fun onScanResult(type: Int, result: ScanResult) {
@@ -45,12 +37,12 @@ class BluetoothSource(context: Context, private val makers: Makers) :
 
   override fun switchPlace() = if (isOn == true) TURN_OFF else BluetoothAdapter.ACTION_REQUEST_ENABLE
 
-  override fun order(found: Set<String>) = BLUETOOTH_GROUPS.filter { it in found }
-
-  override fun toggleActive() {
-    isActive = isActive != true
+  override val switches get() = if (isOn == null) emptyList() else super.switches + Toggle("Active scanning", isActive) {
+    isActive = !isActive
     restartAt = 0
   }
+
+  override fun order(found: Set<String>) = BLUETOOTH_GROUPS.filter { it in found }
 
   override fun listen() {
     while (true) hear(heard.poll() ?: break)
@@ -61,7 +53,7 @@ class BluetoothSource(context: Context, private val makers: Makers) :
     }
     if (clock() < restartAt) return
     restartAt = clock() + RESTART_MILLIS
-    val type = if (isActive == true) ScanSettings.SCAN_TYPE_ACTIVE else ScanSettings.SCAN_TYPE_PASSIVE
+    val type = if (isActive) ScanSettings.SCAN_TYPE_ACTIVE else ScanSettings.SCAN_TYPE_PASSIVE
     val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).setScanType(type).setLegacy(false).build()
     withScanner {
       it.stopScan(ears)

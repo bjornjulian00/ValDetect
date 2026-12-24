@@ -7,8 +7,9 @@ class GlanceTest {
 
   @Test
   fun putsTheLoudestFirst() {
-    val wanted = listOf("Not encrypted" to Tone.ALERT, "WPA2" to Tone.WEAK, "WPS" to Tone.SIDE_DOOR, "1 client" to Tone.PLAIN)
-    assertEquals(wanted, marks("Clients" to "1", "WPS" to "On", "Country" to "NL", "Battery" to "Full", "Security" to "WPA2", "Encryption" to "None"))
+    val wanted = listOf("Not encrypted" to Tone.ALERT, "WPA2" to Tone.WEAK, "WPS" to Tone.SIDE_DOOR, "Ch 6" to Tone.PLAIN, "1 client" to Tone.PLAIN)
+    assertEquals(wanted, marks("Channel" to "6", "Clients" to "1", "WPS" to "On", "Country" to "NL", "Battery" to "Full", "Security" to "WPA2",
+      "Encryption" to "None"))
   }
 
   @Test
@@ -18,10 +19,8 @@ class GlanceTest {
   }
 
   @Test
-  fun findsTheChannel() {
-    fun channel(name: String, facts: Map<String, String> = emptyMap()) = channelOf(Device("1", "", Sighting("1", name, "", -50, facts), null, null))
-    assertEquals("36", channel("AP-Lobby", mapOf("Channel" to "36")))
-    assertEquals("16", channel("Channel 16 shore"))
-    assertEquals("", channel("KLM1023"))
+  fun coloursACardByItsLoudestMark() {
+    assertEquals(Tone.WEAK, Card("Office", marksOf(mapOf("Channel" to "36", "Security" to "WPA2"))).tone)
+    assertEquals(Tone.PLAIN, Card("Office", emptyList()).tone)
   }
 }

@@ -38,7 +38,7 @@ class ScannerTest {
 
   @Test
   fun findsNothingInEmptyAir() {
-    for (round in listOf(RADIO, CELLULAR)) {
+    for (round in listOf(SDR, CELLULAR)) {
       assertEquals(round.groups.toSet(), round.stops.flatMap { it.detectors }.map { it.group }.toSet())
       for (stop in round.stops) {
         val capture = Air(stop.hz, stop.rate, stop.seconds).capture()

@@ -15,10 +15,10 @@ const val STEP_METRES = 78        // How much further away a mast is for each st
 
 // Masts, by the phone's own modem and by the dongle. Android tells an app nothing about networks that the phone has no SIM card for,
 // so the dongle looks for those. What both of them hear is shown once, the way the modem tells it.
-class CellularSource(context: Context) : RadioSource(context, "Cellular", R.drawable.tower, CELLULAR) {
+class CellularSource(context: Context) : DongleSource(context, "Cellular", R.drawable.tower, CELLULAR) {
   private val modem = ModemSource(context)
   override val withoutDongle = "Connect the dongle for other networks"
-  override val problems get() = modem.problems + super.problems
+  override val notes get() = modem.notes + super.notes
 
   override fun heard() = (modem.heard() + super.heard()).distinctBy { it.id }
 
@@ -40,6 +40,7 @@ class CellularSource(context: Context) : RadioSource(context, "Cellular", R.draw
 class ModemSource(context: Context) : Source(context, "Cellular", R.drawable.tower, "dB", LOCATION) {
   private val phone = context.getSystemService(TelephonyManager::class.java)
   private val hasModem = context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
+  override val notes get() = if (isOn == false) listOf(Note("Airplane mode is on")) else super.notes
 
   private val answer = object : TelephonyManager.CellInfoCallback() {
     override fun onCellInfo(cells: List<CellInfo>) = cells.forEach(::hear)

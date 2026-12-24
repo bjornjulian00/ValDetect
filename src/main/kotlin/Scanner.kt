@@ -60,7 +60,7 @@ class Round(detectors: List<Detector>, val stops: List<Stop>) {
   val groups = detectors.map { it.group }
 }
 
-val RADIO = Round(
+val SDR = Round(
   listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, microphones, lora, meters, controls, remotes, jammers, broadcast),
   listOf(
     Stop(1_090_000_000, ADSB_RATE, 496, 1.0, listOf(aircraft)),
@@ -128,8 +128,7 @@ class Scanner(private val dongle: Dongle, private val stops: List<Stop>, private
     devices.all().find { it.id == following && it.group == lockedTo }?.stop?.let { return listen(it, maxOf(it.seconds, FOLLOW_SECONDS)) }
     val route = stops.filter { stop -> stop.detectors.any { it.group == lockedTo } }.ifEmpty { stops }
     if (next >= route.size) next = 0
-    if (lockedTo != "") lapStarts.clear()
-    if (lockedTo == "" && next == 0) startLap()
+    if (lockedTo != "") lapStarts.clear() else if (next == 0) startLap()
     listen(route[next])
     next = next + 1
   }

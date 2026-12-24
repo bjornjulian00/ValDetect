@@ -1,7 +1,7 @@
 # ValDetect
 
 An Android app that lists the radio devices around you, with an RTL-SDR Blog V4 or V4C dongle and the phone's own radios.
-It is made for Europe and needs Android 17.
+It needs Android 17. The dongle listens where these devices send in Europe.
 
 To install it, add `https://github.com/bjornjulian00/ValDetect` in [Obtainium](https://github.com/ImranR98/Obtainium), which also
 keeps it up to date. Then plug the dongle in and allow the app to use it.
@@ -37,12 +37,13 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
 
 ## Good to know
 
-* It listens. The dongle can't transmit, and Bluetooth stays silent unless you tap "Active scan". There are two exceptions: to find
-  Wi-Fi networks Android also calls out to them, from a random address, and a badge only answers once the phone powers it and asks.
-* It can't go online, because it does not have the internet permission. It logs nothing and writes nothing to disk.
+* It listens. The dongle can't transmit, and Bluetooth stays silent unless you turn on "Active scanning". There are two exceptions: to
+  find Wi-Fi networks Android also calls out to them, from a random address, and a badge only answers once the phone powers it and asks.
+* It can't go online, because it does not have the internet permission. It logs nothing and writes nothing to disk. The only libraries
+  in it are Google's Compose and Material 3, for the screen, and what those need.
 * Only the tab on the screen listens. The dongle stays with what you open, so the signal graph is quick enough to walk towards a device.
 * Encrypted traffic is never decrypted, and what pager messages say is not shown.
-* A red card is open or broken, amber is weak, green is strong, and blue is a Wi-Fi network with company logins. WPS is orange.
+* Red is open or broken, amber is weak, green is strong, and blue is a Wi-Fi network with company logins. WPS is orange.
 * "Vulnerable unless patched" is a match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test.
 * Android allows a Wi-Fi scan every 31 seconds. Turn off "Wi-Fi scan throttling" in its developer options to get one every 5 seconds.
 * Android tells apps nothing about masts of networks the phone has no SIM card for. The dongle finds those, but only up to 1766 MHz.
@@ -51,8 +52,8 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
 
 ## How sure it is
 
-The Wi-Fi and Bluetooth tabs have run on a real phone, the phone's part of the Cellular tab only on an emulator. The app has not met a
-real dongle or badge yet. The distance to a mast is right on a Pixel from the 6 on, but other phones may show half of it.
+The Wi-Fi, Bluetooth and Cellular tabs have run on a real phone, but the app has not met a real dongle or badge yet. The distance to a
+mast is right on a Pixel from the 6 on, while other phones may show half of it.
 
 * Right on real recordings: TETRA, DMR, FM radio, 2G, LoRa, ships, aircraft and smart meters.
 * The same as another decoder on signals we made: remotes, sensors and building controls ([rtl_433](https://github.com/merbanan/rtl_433)),
@@ -64,19 +65,19 @@ real dongle or badge yet. The distance to a mast is right on a Pixel from the 6 
 
 | In `src/main/kotlin` | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 277 |
-| `Glance.kt` | what goes on a card, and in which colour | 46 |
-| `Source.kt` | what the tabs share | 132 |
-| `RadioSource.kt` | the dongle, over USB | 178 |
-| `CellularSource.kt` | the phone's own modem, next to the dongle | 107 |
-| `WifiSource.kt` | Wi-Fi | 113 |
-| `BluetoothSource.kt` | Bluetooth | 96 |
+| `Screen.kt` | everything you see | 255 |
+| `Glance.kt` | what goes on a card, and in which colour | 50 |
+| `Source.kt` | what the tabs share | 131 |
+| `DongleSource.kt` | the dongle, over USB | 171 |
+| `CellularSource.kt` | the phone's own modem, next to the dongle | 92 |
+| `WifiSource.kt` | Wi-Fi | 122 |
+| `BluetoothSource.kt` | Bluetooth | 88 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
-| `NfcSource.kt` | NFC | 71 |
+| `NfcSource.kt` | NFC | 70 |
 | `Badges.kt` | what a badge tells a reader | 85 |
 | `Devices.kt` | what was heard lately | 57 |
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
-| `Scanner.kt` | where to listen, for what, and going round | 169 |
+| `Scanner.kt` | where to listen, for what, and going round | 168 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
 | `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 216 |
 | `Dmr.kt` | digital walkie-talkies | 74 |
@@ -87,8 +88,8 @@ real dongle or badge yet. The distance to a mast is right on a Pixel from the 6 
 | `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 194 |
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 221 |
 | `Jammers.kt` | GPS and alarm jammers | 35 |
-| `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 460 |
-| **Total** | | **4,168** |
+| `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 490 |
+| **Total** | | **4,156** |
 
 Build it with Gradle: `gradle testDebugUnitTest assembleRelease`.
 
