@@ -9,8 +9,6 @@ const val NARROW_SHRINK = 48     // Leaves 48,000 samples a second
 const val VOICE_WIDTH = 12_500.0
 const val AIRBAND_WIDTH = 6_000.0
 const val CARRIER_BINS = 1024
-const val DMR_SYMBOL = 10        // Samples in each symbol
-const val DMR_SYNC_SYMBOLS = 24
 const val SURE = 0.9             // How closely a known pattern has to match, out of 1
 const val FM_SWING = 0.35        // FM is always as strong, so anything that swings more is something else
 const val BARE_CARRIER = 0.9
@@ -42,17 +40,6 @@ val PRIVACY_TONES = doubleArrayOf(
   127.3, 131.8, 136.5, 141.3, 146.2, 151.4, 156.7, 162.2, 167.9, 173.8, 179.9, 186.2, 192.8, 203.5, 210.7, 218.1,
   225.7, 233.6, 241.8, 250.3)
 
-// Sync symbols are only ever the highest or the lowest of the four, so the first bit of each tells which.
-class DmrSync(val from: String, val isData: Boolean, sync: Long) {
-  val pattern = (0 until DMR_SYNC_SYMBOLS).joinToString("") { if ((sync shr (47 - 2 * it)) and 1L == 0L) "1" else "0" }
-}
-
-val DMR_SYNCS = listOf(
-  DmrSync("Repeater", false, 0x755FD7DF75F7), DmrSync("Repeater", true, 0xDFF57D75DF5D),
-  DmrSync("Handset", false, 0x7F7D5DD57DFD), DmrSync("Handset", true, 0xD5D7F77FD757),
-  DmrSync("Handset", false, 0x5D577F7757FF), DmrSync("Handset", true, 0xF7FDD5DDFD55),
-  DmrSync("Handset", false, 0x7DFFD5F55D5F), DmrSync("Handset", true, 0xD7557F5FF7F5))
-
 // How much of a channel's power is one steady tone, from 0 to 1. AM always keeps most of its power there, and a tone with
 // nothing else is usually a whistle from the dongle or a charger.
 fun carrierShare(wave: Wave, width: Double): Double {
@@ -79,17 +66,17 @@ class TwoWay(group: String, channels: List<Channel>) : ChannelDetector(group, ch
     val narrow = smooth(wide, lowPass(VOICE_WIDTH / 2, wide.rate, 65))
     val sound = frequencyOf(narrow)
     val level = capture.level(loudestPower(narrow))
-    fun sighting(facts: Map<String, String>, station: Station? = null) =
-      Sighting(channel.name, channel.name, megahertz(channel.hz), level, facts, station)
+    // A channel can have two kinds of users, so each kind gets its own card.
+    fun sighting(type: String, facts: Map<String, String> = emptyMap(), station: Station? = null) =
+      Sighting("${channel.name} $type", channel.name, megahertz(channel.hz), level, mapOf("Type" to type) + facts, station)
 
-    val dmr = findDmr(sound)
-    if (dmr.isNotEmpty()) return sighting(mapOf("Type" to "DMR") + dmr)
+    val dmr = dmrFrom(sound)
+    if (dmr.isNotEmpty()) return sighting("DMR", dmr)
     if (swingOf(narrow) > FM_SWING || carrierShare(wide, VOICE_WIDTH) > BARE_CARRIER) return null
     val spoken = whileLoud(sound, strengthOf(narrow))
     val tone = findTone(spoken)
-    if (tone == null && isEven(spoken)) return if (pagesIn(sound) == null) sighting(mapOf("Type" to "Other digital")) else null
-    val facts = mapOf("Type" to "Analogue FM", "Privacy tone" to (tone ?: "None"), "Encryption" to "None")
-    return sighting(facts, Station(channel.hz, Sound.NARROW_FM))
+    if (tone == null && isEven(spoken)) return if (pagesIn(sound) == null) sighting("Other digital") else null
+    return sighting("Analogue FM", mapOf("Privacy tone" to (tone ?: "None"), "Encryption" to "None"), Station(channel.hz, Sound.NARROW_FM))
   }
 
   // Data keeps swinging just as far, while speech rises and falls with every word.
@@ -111,37 +98,6 @@ class TwoWay(group: String, channels: List<Channel>) : ChannelDetector(group, ch
     val best = PRIVACY_TONES.maxBy { toneShare(even, it, 1000.0) }
     return if (toneShare(even, best, 1000.0) < 0.3) null else "$best Hz"
   }
-
-  private fun findDmr(sound: FloatArray): Map<String, String> {
-    val shaped = smooth(sound, rootCosine(0.2, DMR_SYMBOL, 8))
-    val facts = LinkedHashMap<String, String>()
-    for (start in 5 * DMR_SYMBOL until shaped.size - (DMR_SYNC_SYMBOLS + 5) * DMR_SYMBOL) {
-      for (sync in DMR_SYNCS) {
-        if (likeness(shaped, start, DMR_SYMBOL.toDouble(), sync.pattern) < SURE) continue
-        facts["Sender"] = sync.from
-        if (sync.isData) colourCode(shaped, start)?.let { facts["Colour code"] = it.toString() }
-      }
-    }
-    return facts
-  }
-
-  // Five symbols either side of the sync carry the colour code, its data type and 12 check bits.
-  private fun colourCode(shaped: FloatArray, start: Int): Int? {
-    val sync = FloatArray(DMR_SYNC_SYMBOLS) { shaped[start + it * DMR_SYMBOL] }
-    val middle = (sync.max() + sync.min()) / 2
-    val inner = sync.map { abs(it - middle) }.average() * 2 / 3
-    val symbols = (-5..-1) + (DMR_SYNC_SYMBOLS until DMR_SYNC_SYMBOLS + 5)
-    val levels = symbols.map { shaped[start + it * DMR_SYMBOL] - middle }
-    val bits = levels.flatMap { listOf(if (it < 0) 1 else 0, if (abs(it) > inner) 1 else 0) }
-    val received = numberFrom(bits.toIntArray(), 0, 20)
-    return (0..255).find { Integer.bitCount(received xor golay(it)) <= 2 }?.shr(4)
-  }
-}
-
-// Golay (20,8): 8 bits, their remainder, and one more bit that makes the count of ones even.
-fun golay(word: Int): Int {
-  val code = (word shl 11) or remainder(bitsOf(word.toLong(), 8), 0, 8, 0x475, 11, 0)
-  return (code shl 1) or (Integer.bitCount(code) and 1)
 }
 
 // Pilots and control towers.

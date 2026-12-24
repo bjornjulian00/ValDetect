@@ -65,6 +65,13 @@ fun hold(symbols: List<Double>, samples: Int, filter: FloatArray): DoubleArray {
   return smooth(held, filter).map { it.toDouble() }.toDoubleArray()
 }
 
+// Two bits at a time, each pair as one of four steps off the middle. That is how DMR does it, and many others.
+fun fourSteps(bits: IntArray): Wave {
+  val steps = doubleArrayOf(648.0, 1944.0, -648.0, -1944.0)
+  val symbols = DoubleArray(bits.size / 2) { steps[bits[2 * it] * 2 + bits[2 * it + 1]] }
+  return transmitFm(shape(symbols, 10, rootCosine(0.2, 10, 8)), 48_000.0)
+}
+
 fun bits(hex: String) = bitsOf(hex.chunked(2).map { it.toInt(16) }).joinToString("")
 
 // Bits as the steps a transmitter takes for them.

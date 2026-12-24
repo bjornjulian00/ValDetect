@@ -29,7 +29,7 @@ It is made for Europe and needs Android 17.
 | Ships | 162 | name, number, type, speed, course, destination |
 | Marine radio | 156 – 162 | busy channels |
 | TETRA | 390 – 395, 420 – 430 | country, network, area, colour code, and whether the network is encrypted |
-| PMR446 | 446 | channel, privacy tone, or DMR colour code |
+| PMR446 | 446 | channel and privacy tone, or for DMR who calls whom, colour code, and whether the call is encrypted |
 | Business radio | 450 – 470 | the same, for shops, taxis and building sites |
 | Pagers | 169.4 – 169.8, 448 – 470 | P2000 and other networks: the numbers called, and whether anyone can read along |
 | Wireless microphones | 470 – 694, 823 – 832, 863 – 865 | analogue or digital, pilot tone |
@@ -77,6 +77,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
   analogue.
 * 5G reads right on signals made by [another 5G library](https://pypi.org/project/py3gpp/), and pagers read the same as in
   [multimon-ng](https://github.com/EliasOenal/multimon-ng) on signals we made. Neither has met a real mast yet.
+* Who calls whom on DMR reads the same as in [DSDcc](https://github.com/f4exb/dsdcc) on signals we made.
 * 4G, Z-Wave, privacy tones, wireless microphones, jammers and the encryption of TETRA are only tested on imitations made by our
   own tests.
 * Badges are only tested on the answers in their maker's data sheets.
@@ -93,7 +94,8 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `Scanner.kt` | where to listen, for what, and going round | 172 |
 | `Devices.kt` | what was heard lately | 57 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
-| `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 260 |
+| `Dmr.kt` | digital walkie-talkies | 73 |
+| `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 216 |
 | `Pagers.kt` | pager networks | 91 |
 | `Broadcast.kt` | FM radio | 85 |
 | `Traffic.kt` | aircraft and ships | 164 |
@@ -116,7 +118,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `WifiSource.kt` | Wi-Fi | 115 |
 | `BluetoothSource.kt` | Bluetooth | 97 |
 | `NfcSource.kt` | NFC | 72 |
-| **Total** | | **3,938** |
+| **Total** | | **3,967** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

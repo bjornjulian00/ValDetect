@@ -11,16 +11,6 @@ class VoiceTest {
     1500 * sin(2 * PI * 700 * it / 48_000) * sin(2 * PI * 3 * it / 48_000) + 400 * sin(2 * PI * tone * it / 48_000)
   }, 48_000.0)
 
-  private fun dmr(sync: Long, colour: Int): Wave {
-    val slot = bitsOf(golay(colour * 16 + 9).toLong(), 20)
-    val bits = (0L until 12L).flatMap { burst ->
-      (randomBits(98, burst) + slot.copyOf(10) + bitsOf(sync, 48) + slot.copyOfRange(10, 20) + randomBits(122, burst + 100)).toList()
-    }
-    val levels = doubleArrayOf(648.0, 1944.0, -648.0, -1944.0)
-    val symbols = DoubleArray(bits.size / 2) { levels[bits[2 * it] * 2 + bits[2 * it + 1]] }
-    return transmitFm(shape(symbols, 10, rootCosine(0.2, 10, 8)), 48_000.0)
-  }
-
   @Test
   fun findsVoiceAndItsTone() {
     val air = Air(446_100_000, TWO_WAY_RATE, 1.0)
@@ -33,18 +23,9 @@ class VoiceTest {
   }
 
   @Test
-  fun readsTheColourCode() {
-    val air = Air(446_100_000, TWO_WAY_RATE, 0.5)
-    air.add(dmr(0xDFF57D75DF5D, 7), 446_106_250, -35.0)
-    val found = pmr.detect(air.capture()).single()
-    assertEquals("Channel 9", found.name)
-    assertEquals(mapOf("Type" to "DMR", "Sender" to "Repeater", "Colour code" to "7"), found.facts)
-  }
-
-  @Test
   fun knowsDataAndWhistlesFromSpeech() {
     val air = Air(446_100_000, TWO_WAY_RATE, 0.5)
-    air.add(dmr(0x123456789ABC, 7), 446_043_750, -30.0)
+    air.add(fourSteps(randomBits(6_000, 1)), 446_043_750, -30.0)
     air.add(transmitFm(DoubleArray(48_000), 48_000.0), 446_106_250, -30.0)
     val found = pmr.detect(air.capture()).single()
     assertEquals("Channel 4", found.name)

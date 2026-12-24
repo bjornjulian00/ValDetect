@@ -56,7 +56,7 @@ class ScreenTest {
     radio.hear("Aircraft", "RYR4KP", "ICAO 4CA8E5", -71, "Altitude" to "38000 ft (11582 m)")
     radio.hear("TETRA", "393.1125 MHz", "Network 204-1234", -64, "Encryption" to "Offered by the network")
     radio.hear("PMR446", "Channel 4", "446.0438 MHz", -48, "Type" to "Analogue FM", "Privacy tone" to "88.5 Hz", "Encryption" to "None")
-    radio.hear("PMR446", "Channel 7", "446.0813 MHz", -66, "Type" to "DMR")
+    radio.hear("PMR446", "Channel 7", "446.0813 MHz", -66, "Type" to "DMR", "Encryption" to "On")
     radio.hear("Smart meters", "Water meter", "BMT 18161270", -77, "Encryption" to "None")
     radio.hear("Remotes and sensors", "Gate remote", "Code B38", -58, "Code" to "Fixed, can be recorded and played back", "Button" to "1")
     radio.hear("Remotes and sensors", "Thermometer", "21.4 °C, 45%", -69, "Battery" to "Low")
