@@ -32,7 +32,7 @@ class BadgesTest {
   fun saysWhatCanBeCopied() {
     val classic = read("1234ABCD", 0x08)
     assertEquals("MIFARE Classic 1K, Number 1234ABCD", "${classic.name}, ${classic.where}")
-    assertEquals(mapOf("Can be copied" to "Yes", "Encryption" to "Crypto1 (broken)", "Number" to "Permanent", "Standard" to TYPE_A), classic.facts)
+    assertEquals(mapOf("Can be copied" to "Yes", "Encryption" to "Crypto1 (broken)", "Number" to "Permanent", "Radio standard" to TYPE_A), classic.facts)
     val hybrid = read("04A1B2C3D4E5F6", 0x38)
     assertEquals("MIFARE Classic 4K on a smart card", hybrid.name)
     assertEquals("Only the Classic side", hybrid.facts["Can be copied"])

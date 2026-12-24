@@ -75,11 +75,11 @@ class RemotesTest {
       assertEquals(listOf(kind, where), listOf(found.name, found.where))
     }
     val rolling = "10100111000101101001110001011010" + "0010001111001101010001011000" + "010001"
-    check("Fixed-code remote", "Fixed code A3C53", written("1010001111000101001101000", "1000", "1110") + "0".repeat(31), 350)
-    check("Gate remote", "Fixed code B38", "1" + written("101100111000", "011", "001") + "0".repeat(36), 320)
-    check("Hörmann gate remote", "Fixed code CA694D53", "1".repeat(16) + "0" + written(bits("ca694d53"), "110", "100") + "000", 333)
-    check("Rolling-code remote", "Rolling code, remote 1A2B3C4", "10".repeat(11) + "1" + "0".repeat(10) + written(rolling, "110", "100") + "0".repeat(39), 400)
-    check("KlikAanKlikUit remote", "Fixed code 2CE3C2A", "1" + "0".repeat(10) + written("10110011100011110000101010010010", "10100000", "10000010") + "1" + "0".repeat(36), 275)
+    check("Fixed-code remote", "Code A3C53", written("1010001111000101001101000", "1000", "1110") + "0".repeat(31), 350)
+    check("Gate remote", "Code B38", "1" + written("101100111000", "011", "001") + "0".repeat(36), 320)
+    check("Hörmann gate remote", "Code CA694D53", "1".repeat(16) + "0" + written(bits("ca694d53"), "110", "100") + "000", 333)
+    check("Rolling-code remote", "Remote 1A2B3C4", "10".repeat(11) + "1" + "0".repeat(10) + written(rolling, "110", "100") + "0".repeat(39), 400)
+    check("KlikAanKlikUit remote", "Code 2CE3C2A", "1" + "0".repeat(10) + written("10110011100011110000101010010010", "10100000", "10000010") + "1" + "0".repeat(36), 275)
     check("Visonic alarm sensor", "Sensor 6F4770, triggered", written("1" + bits("6f4770cc") + "1101", "110", "100") + "0".repeat(8), 400)
     check("Risco alarm sensor", "Sensor 0174FE, quiet", "01".repeat(17) + "1010" + differential(bits("ff6001e19cb60174fe280c60600050be"), '0'), 175)
   }

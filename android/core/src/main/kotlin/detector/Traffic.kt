@@ -145,7 +145,7 @@ class Ships(override val group: String) : Detector {
       else -> emptyMap()
     }
     return Sighting(identity, name.ifEmpty { identity }, "MMSI $identity", level,
-      facts.filterValues { it != "" } + ("Channel" to megahertz(hz)))
+      facts.filterValues { it != "" } + ("Frequency" to megahertz(hz)))
   }
 
   private fun movement(bits: IntArray, speedAt: Int, courseAt: Int): Map<String, String> {

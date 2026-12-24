@@ -48,7 +48,7 @@ class TrafficTest {
   fun readsShips() {
     val moving = hear("15M67FC000G?ufbE`FepT@3n00Sa", 0.1)
     assertEquals("366053209", moving.key)
-    assertEquals(mapOf("Status" to "Restricted", "Speed" to "0.0 kt", "Course" to "219°", "Channel" to "161.975 MHz"), moving.facts)
+    assertEquals(mapOf("Status" to "Restricted", "Speed" to "0.0 kt", "Course" to "219°", "Frequency" to "161.975 MHz"), moving.facts)
     val named = hear("55?MbV02;H;s<HtKR20EHE:0@T4@Dn2222222216L961O5Gf0NSQEp6ClRp888888888880", 0.1)
     assertEquals("EVER DIADEM", named.name)
     assertEquals("Cargo", named.facts["Type"])

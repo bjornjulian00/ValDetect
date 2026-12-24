@@ -21,45 +21,44 @@ const val STREAM_TIMEOUT = 1000L
 const val BLOCKS = 16
 const val BLOCK_BYTES = 64 * 1024
 
+val RADIO_ICONS = mapOf(
+  "Aircraft" to R.drawable.flight, "Airband" to R.drawable.headset, "Ships" to R.drawable.boat, "Marine radio" to R.drawable.anchor,
+  "TETRA" to R.drawable.police, "PMR446" to R.drawable.walkie, "Business radio" to R.drawable.shop, "Pagers" to R.drawable.bell,
+  "Wireless microphones" to R.drawable.microphone, "LoRa" to R.drawable.hub, "Smart meters" to R.drawable.meter,
+  "Building controls" to R.drawable.blinds, "Remotes and sensors" to R.drawable.remote, "Jammers" to R.drawable.jammer,
+  "FM radio" to R.drawable.broadcast)
+
 // Everything the dongle can hear. It goes round all groups, or stays with the one that is folded out, or the device that is opened.
-class RadioSource(context: Context) : Source(context, "Radio", R.drawable.radio, "dB", emptyList()) {
+class RadioSource(context: Context) : Source(context, "Radio", R.drawable.radio, "dB", emptyList(), RADIO_ICONS) {
   private val usb = context.getSystemService(UsbManager::class.java)
-  @Volatile private var playing: Station? = null
 
   override fun order(found: Set<String>) = GROUPS.sortedBy { it !in found }
 
   override fun toggle(group: String) {
+    playing = null
     unfolded = if (group in unfolded) emptySet() else setOf(group)
-  }
-
-  override fun play(station: Station) {
-    playing = station
-    action = Action("Stop") {
-      playing = null
-      action = null
-    }
   }
 
   override fun listen() {
     playing = null
-    action = null
+    tuned = ""
     val device = usb.deviceList.values.find { it.vendorId == REALTEK && it.productId == RTL2832U }
     if (device == null) {
-      status = "No RTL-SDR dongle connected"
+      problem = Problem("No RTL-SDR dongle connected")
       devices.forgetBefore(clock())
       return
     }
     if (!usb.hasPermission(device)) {
-      status = "The dongle needs your permission"
       val intent = Intent("detector.app.USB").setPackage(context.packageName)
       val answer = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-      action = Action("Allow") { usb.requestPermission(device, answer) }
+      problem = Problem("The dongle needs your permission", "Allow") { usb.requestPermission(device, answer) }
       return
     }
+    problem = null
     try {
       scan(device)
     } catch (lost: DongleLost) {
-      status = "Dongle lost, retrying"
+      problem = Problem("Dongle lost, retrying")
     }
   }
 
@@ -69,10 +68,10 @@ class RadioSource(context: Context) : Source(context, "Radio", R.drawable.radio,
     try {
       val dongle = Dongle(link)
       if (!dongle.start()) {
-        status = "Not an RTL-SDR Blog V4"
+        problem = Problem("Not an RTL-SDR Blog V4")
         return
       }
-      val scanner = Scanner(dongle, STOPS, devices, ::showFrequency) { speaker.write(it, 0, it.size) }
+      val scanner = Scanner(dongle, STOPS, devices, { tuned = megahertz(it) }) { speaker.write(it, 0, it.size) }
       while (isOnScreen) {
         scanner.lockedTo = unfolded.singleOrNull() ?: ""
         scanner.following = opened
@@ -85,11 +84,6 @@ class RadioSource(context: Context) : Source(context, "Radio", R.drawable.radio,
       link.close()
       speaker.release()
     }
-  }
-
-  private fun showFrequency(hz: Int) {
-    val what = if (playing != null) "Playing" else if (unfolded.isEmpty()) "Listening at" else "Staying on ${unfolded.first()},"
-    status = "$what ${megahertz(hz)}"
   }
 
   private fun speaker(): AudioTrack {

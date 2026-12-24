@@ -5,7 +5,7 @@ It is made for Europe and needs Android 17.
 
 ## Design
 
-* It listens. The dongle cannot transmit, and Bluetooth stays silent unless you tap "Go active". There are two exceptions. When
+* It listens. The dongle cannot transmit, and Bluetooth stays silent unless you tap "Active scan". There are two exceptions. When
   Android looks for Wi-Fi networks it also calls out to them, from a random address. And a badge has no power of its own, so on the
   NFC tab the phone gives it some and asks what it is.
 * It cannot go online, because it does not have the internet permission. A test guards the list of permissions.
@@ -13,6 +13,8 @@ It is made for Europe and needs Android 17.
 * Only the tab on the screen listens. Leave the app and every radio stops.
 * Encrypted traffic is never decrypted. You see that it is there, how loud it is, and what it says about itself in the open.
 * What pager messages say is not shown, even when they are not encrypted.
+* The colour of a card says how safe a device is: red is open or broken, amber is weak, green is strong, and blue is a Wi-Fi network
+  with company logins (WPA-Enterprise). A group takes the loudest colour of what is in it.
 * Tap a group to fold it out, and tap a device for its details. The dongle stays with what you open, so the signal graph is quick
   enough to walk towards a device.
 * "Only new" hides everything found so far, so that whatever turns up next stands out.
@@ -53,9 +55,10 @@ which are broadcasts and not devices.
 | NFC | what kind of badge you hold against the phone, how it is encrypted, and whether it can be copied |
 
 Android allows a Wi-Fi scan every 31 seconds. Turn off "Wi-Fi scan throttling" in its developer options to get one every 5 seconds.
-It does not show which devices are connected to a network. The app never connects or pairs. "Vulnerable unless patched" is a
-match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test. A phone cannot see HID iCLASS badges, nor
-any that work at 125 kHz, such as HID Prox and EM4100.
+It does not show which devices are connected to a network. The app never connects or pairs. It only has the permission to connect
+over Bluetooth because Android wants that before an app may ask to turn Bluetooth on or off. "Vulnerable unless patched" is a match
+with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test. A phone cannot see HID iCLASS badges, nor any
+that work at 125 kHz, such as HID Prox and EM4100.
 
 ## Install
 
@@ -89,7 +92,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `Scanner.kt` | where to listen, for what, and going round | 172 |
 | `Devices.kt` | what was heard lately | 57 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
-| `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 259 |
+| `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 260 |
 | `Pagers.kt` | pager networks | 91 |
 | `Broadcast.kt` | FM radio | 85 |
 | `Traffic.kt` | aircraft and ships | 164 |
@@ -100,18 +103,19 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `Masts.kt` | 5G, 4G, 2G and TETRA | 359 |
 | `Badges.kt` | what a badge tells a reader | 85 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
+| `Glance.kt` | what goes on a card, and in which colour | 51 |
 
 `android/app/src/main/kotlin/detector/app`, the app:
 
 | File | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 193 |
-| `Source.kt` | what the tabs share | 112 |
-| `RadioSource.kt` | the dongle, over USB | 180 |
-| `WifiSource.kt` | Wi-Fi | 114 |
-| `BluetoothSource.kt` | Bluetooth | 87 |
-| `NfcSource.kt` | NFC | 71 |
-| **Total** | | **3,752** |
+| `Screen.kt` | everything you see | 266 |
+| `Source.kt` | what the tabs share | 130 |
+| `RadioSource.kt` | the dongle, over USB | 174 |
+| `WifiSource.kt` | Wi-Fi | 115 |
+| `BluetoothSource.kt` | Bluetooth | 97 |
+| `NfcSource.kt` | NFC | 72 |
+| **Total** | | **3,901** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

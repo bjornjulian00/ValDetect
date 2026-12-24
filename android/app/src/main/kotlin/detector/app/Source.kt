@@ -18,17 +18,22 @@ import java.util.concurrent.Executors
 const val SECOND = 1000L
 val LOCATION = listOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
 
-fun counted(count: Int, thing: String) = if (count == 1) "1 $thing" else "$count ${thing}s"
-
-// The button at the top right.
-class Action(val label: String, val run: () -> Unit)
+// What is in the way of hearing anything, and the button that goes and changes it.
+class Problem(val text: String, val button: String = "", val solve: () -> Unit = {})
 
 // A radio to list devices from. Each one is a tab, and only the one on the screen is listening.
-abstract class Source(protected val context: Context, val name: String, val icon: Int, val unit: String, val permissions: List<String>) {
+abstract class Source(protected val context: Context, val name: String, val icon: Int, val unit: String, val permissions: List<String>,
+  val icons: Map<String, Int> = emptyMap()) {  // For groups that have one of their own
   val devices = Devices()
-  var status by mutableStateOf("")
+  var problem by mutableStateOf<Problem?>(null)
     protected set
-  var action by mutableStateOf<Action?>(null)
+  var isOn by mutableStateOf<Boolean?>(null)  // What the switch shows. The dongle has none, and nor has a radio the app may not use yet
+    protected set
+  var isActive by mutableStateOf<Boolean?>(null)  // Only Bluetooth can choose between listening and asking
+    protected set
+  var tuned by mutableStateOf("")  // Where the dongle listens right now
+    protected set
+  var playing by mutableStateOf<Station?>(null)
     protected set
   var unfolded by mutableStateOf(emptySet<String>())
     protected set
@@ -60,6 +65,13 @@ abstract class Source(protected val context: Context, val name: String, val icon
   protected abstract fun listen()  // Called every second
   protected open fun rest() {}
 
+  // Where Android asks whether to turn the radio on or off.
+  protected open fun switchPlace() = ""
+
+  fun flip() {
+    activity?.startActivity(Intent(switchPlace()))
+  }
+
   // The groups to show, given the ones with something in them, strongest first.
   open fun order(found: Set<String>): Collection<String> = found
 
@@ -69,6 +81,7 @@ abstract class Source(protected val context: Context, val name: String, val icon
 
   // A device alone in its group takes that along, so it stays in sight when others turn up.
   fun open(device: Device, isAlone: Boolean) {
+    playing = null
     opened = if (opened == device.id) "" else device.id
     if (isAlone && (device.group in unfolded) != (opened == device.id)) toggle(device.group)
   }
@@ -77,23 +90,28 @@ abstract class Source(protected val context: Context, val name: String, val icon
     known = if (known == null) devices.all().map { it.id }.toSet() else null
   }
 
-  open fun play(station: Station) {}
+  open fun toggleActive() {}
 
-  // Says what is in the way of hearing anything, with a button to go and change that.
-  protected fun isReady(isOn: Boolean, settings: String): Boolean {
-    val app = Uri.fromParts("package", context.packageName, null)
-    val (problem, label, place) = when {
-      permissions.any { context.checkSelfPermission(it) != PERMISSION_GRANTED } ->
-        Triple("$name needs your permission", "Allow", Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
-      !isOn -> Triple("$name is off", "Turn on", Intent(settings))
-      ACCESS_FINE_LOCATION in permissions && !location.isLocationEnabled ->
-        Triple("Android needs location on for this", "Turn on", Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-      else -> return true
-    }
-    action = Action(label) { context.startActivity(place.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    status = problem
-    return false
+  fun play(station: Station) {
+    playing = if (playing == station) null else station
   }
+
+  // Looks for what is in the way of hearing anything.
+  protected fun isReady(isOn: Boolean): Boolean {
+    val isAllowed = permissions.all { context.checkSelfPermission(it) == PERMISSION_GRANTED }
+    val app = Uri.fromParts("package", context.packageName, null)
+    this.isOn = isOn.takeIf { isAllowed }
+    problem = when {
+      !isAllowed -> problem("$name needs your permission", "Allow", Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
+      !isOn -> Problem("$name is off")
+      ACCESS_FINE_LOCATION in permissions && !location.isLocationEnabled ->
+        problem("Android needs location on for this", "Turn on", Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+      else -> null
+    }
+    return problem == null
+  }
+
+  private fun problem(text: String, button: String, settings: Intent) = Problem(text, button) { activity?.startActivity(settings) }
 }
 
 // Who made the hardware behind an address. The list is Wireshark's, by the first 6, 7 or 9 digits.

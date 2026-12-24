@@ -85,7 +85,7 @@ class MastsTest {
     val found = Cells("4G masts", Lte).detect(air.capture())
     assertEquals(setOf("Cell 301", "Cell 77"), found.map { it.name }.toSet())
     assertEquals("806 MHz", found[0].where)
-    assertEquals("20 (800 MHz)", found[0].facts["Band"])
+    assertEquals("B20 (800 MHz)", found[0].facts["Band"])
     assertEquals(0, Cells("5G masts", Nr).detect(air.capture()).size)
   }
 

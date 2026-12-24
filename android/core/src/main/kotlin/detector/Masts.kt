@@ -33,7 +33,7 @@ object Lte : CellSignals {
   override val period = 9_600
   override val repeats = 4
   override val gap = -137
-  override val prefix = ""
+  override val prefix = "B"
 
   override fun first(root: Int): Wave {
     val angles = List(62) { n -> -PI * listOf(25, 29, 34)[root] * (if (n < 31) n * (n + 1) else (n + 1) * (n + 2)) / 63 }

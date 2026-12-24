@@ -55,10 +55,10 @@ private fun crc(polynomial: Int, width: Int = 8, first: Int = 0) = { bits: IntAr
 fun isSum(bytes: List<Int>) = bytes.dropLast(1).sum() % 256 == bytes.last()
 
 private fun fixedCode(code: String, facts: Map<String, String?>) =
-  Found(code, "Fixed code $code", mapOf("Code" to "Fixed, can be recorded and played back") + facts)
+  Found(code, "Code $code", mapOf("Code" to "Fixed, can be recorded and played back") + facts)
 
 private fun rollingCode(remote: String, facts: Map<String, String?>) =
-  Found(remote, "Rolling code, remote $remote", mapOf("Code" to "Rolling, different every time") + facts)
+  Found(remote, "Remote $remote", mapOf("Code" to "Rolling, different every time") + facts)
 
 private fun alarmSensor(number: String, isTriggered: Boolean, isOpen: Boolean, battery: String?) =
   Found(number, "Sensor $number, ${if (isTriggered) "triggered" else "quiet"}", mapOf(
@@ -73,7 +73,7 @@ private fun weather(parts: Parts, celsius: Double?, humidity: Int? = parts.find(
   if (celsius != null && celsius !in -40.0..70.0) return null
   val number = parts["id"].toString()
   val reading = listOfNotNull(celsius?.let { "%.1f °C".format(Locale.ROOT, it) }, humidity?.takeIf { it in 1..100 }?.let { "$it%" })
-  return Found(number, reading.joinToString(), mapOf("Number" to number, "Channel" to parts.find("channel")?.let { "${it + 1}" },
+  return Found(number, reading.joinToString(), mapOf("Number" to number, "Set to channel" to parts.find("channel")?.let { "${it + 1}" },
     "Battery" to batteryOf(parts)))
 }
 

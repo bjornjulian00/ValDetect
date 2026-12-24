@@ -38,7 +38,7 @@ class VoiceTest {
     air.add(dmr(0xDFF57D75DF5D, 7), 446_106_250, -35.0)
     val found = pmr.detect(air.capture()).single()
     assertEquals("Channel 9", found.name)
-    assertEquals(mapOf("Type" to "Digital (DMR)", "Sender" to "Repeater", "Colour code" to "7"), found.facts)
+    assertEquals(mapOf("Type" to "DMR", "Sender" to "Repeater", "Colour code" to "7"), found.facts)
   }
 
   @Test

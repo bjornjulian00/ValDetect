@@ -2,6 +2,7 @@ package detector.app
 
 import android.Manifest.permission.*
 import android.app.Activity
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanSettings
 import android.content.pm.PackageManager
@@ -39,9 +40,15 @@ class SourceTest {
     assertEquals(wanted, find())
   }
 
-  private fun fix(source: Source, status: String, button: String): String? {
-    expect(status to button) { source.status to source.action?.label }
-    source.action?.run()
+  private fun fix(source: Source, problem: String): String? {
+    expect(problem) { source.problem?.text }
+    source.problem?.solve()
+    return phone.nextStartedActivity?.action
+  }
+
+  private fun flip(source: Source, isOn: Boolean): String? {
+    expect(isOn) { source.isOn }
+    source.flip()
     return phone.nextStartedActivity.action
   }
 
@@ -50,15 +57,16 @@ class SourceTest {
     val wifi = app.sources[1]
     location.setLocationEnabled(false)
     wifi.start(activity)
-    assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, fix(wifi, "Wi-Fi needs your permission", "Allow"))
+    assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, fix(wifi, "Wi-Fi needs your permission"))
+    assertNull(wifi.isOn)
     shadowOf(app.getSystemService(WifiManager::class.java)).setWifiState(WifiManager.WIFI_STATE_DISABLED)
     phone.grantPermissions(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
-    assertEquals(Settings.Panel.ACTION_WIFI, fix(wifi, "Wi-Fi is off", "Turn on"))
+    assertEquals(Settings.Panel.ACTION_WIFI, flip(wifi, isOn = false))
     shadowOf(app.getSystemService(WifiManager::class.java)).setWifiState(WifiManager.WIFI_STATE_ENABLED)
-    assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, fix(wifi, "Android needs location on for this", "Turn on"))
+    assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, fix(wifi, "Android needs location on for this"))
     location.setLocationEnabled(true)
-    expect("0 access points, a scan every 5 s") { wifi.status }
-    assertNull(wifi.action)
+    expect(null) { wifi.problem }
+    assertEquals(Settings.Panel.ACTION_WIFI, flip(wifi, isOn = true))
     wifi.stop()
   }
 
@@ -67,15 +75,15 @@ class SourceTest {
     val bluetooth = app.sources[2]
     val scanner = shadowOf(adapter.bluetoothLeScanner)
     fun scans() = scanner.activeScans.map { it.scanSettings()?.scanType }
-    phone.grantPermissions(BLUETOOTH_SCAN, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
+    phone.grantPermissions(BLUETOOTH_SCAN, BLUETOOTH_CONNECT, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
     location.setLocationEnabled(true)
     shadowOf(adapter).setEnabled(false)
     bluetooth.start(activity)
-    assertEquals(Settings.ACTION_BLUETOOTH_SETTINGS, fix(bluetooth, "Bluetooth is off", "Turn on"))
+    assertEquals(BluetoothAdapter.ACTION_REQUEST_ENABLE, flip(bluetooth, isOn = false))
     shadowOf(adapter).setEnabled(true)
     expect(listOf(ScanSettings.SCAN_TYPE_PASSIVE)) { scans() }
-    expect("Go active") { bluetooth.action?.label }
-    bluetooth.action?.run()
+    assertEquals(TURN_OFF, flip(bluetooth, isOn = true))
+    bluetooth.toggleActive()
     expect(listOf(ScanSettings.SCAN_TYPE_ACTIVE)) { scans() }
     bluetooth.stop()
     expect(emptyList()) { scans() }
@@ -96,11 +104,11 @@ class SourceTest {
     val reader = shadowOf(NfcAdapter.getDefaultAdapter(app))
     reader.setEnabled(false)
     nfc.start(activity)
-    assertEquals(Settings.Panel.ACTION_NFC, fix(nfc, "NFC is off", "Turn on"))
+    assertEquals(Settings.Panel.ACTION_NFC, flip(nfc, isOn = false))
     assertFalse(reader.isInReaderMode)
     reader.setEnabled(true)
     expect(true) { reader.isInReaderMode }
-    assertEquals("Hold a badge against the phone", nfc.status)
+    assertEquals("Hold a badge against the phone", nfc.problem?.text)
     reader.dispatchTagDiscovered(classic())
     assertEquals(listOf("MIFARE Classic 1K, Number 1234ABCD"), nfc.devices.all().map { "${it.name}, ${it.where}" })
     assertEquals("1234ABCD", nfc.opened)

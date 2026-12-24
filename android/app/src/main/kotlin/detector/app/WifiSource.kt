@@ -40,9 +40,7 @@ class WifiSource(context: Context, private val makers: Makers) : Source(context,
   override fun listen() {
     val pause = if (wifi.isScanThrottleEnabled) THROTTLED_MILLIS else PAUSE_MILLIS
     devices.forgetBefore(clock() - pause * FORGET_SCANS - PAUSE_MILLIS)
-    if (!isReady(wifi.isWifiEnabled, Settings.Panel.ACTION_WIFI)) return
-    action = null
-    status = "${counted(devices.all().size, "access point")}, a scan every ${pause / SECOND} s"
+    if (!isReady(wifi.isWifiEnabled)) return
     if (clock() - scannedAt >= pause && wifi.startScan()) scannedAt = clock()
     heardUpTo = maxOf(heardUpTo, SystemClock.elapsedRealtimeNanos() / 1000 - FRESH_MICROS)
     val fresh = wifi.scanResults.filter { it.timestamp > heardUpTo }
@@ -50,18 +48,21 @@ class WifiSource(context: Context, private val makers: Makers) : Source(context,
     heardUpTo = fresh.maxOfOrNull { it.timestamp } ?: heardUpTo
   }
 
+  override fun switchPlace() = Settings.Panel.ACTION_WIFI
+
   private fun hear(result: ScanResult) {
     val beacon = result.informationElements.map { element ->
       beaconFacts(element.id, ByteArray(element.bytes.remaining()).also { element.bytes.get(it) })
     }.fold(emptyMap<String, String?>()) { all, facts -> all + facts }
     val network = readable(result.wifiSsid?.bytes?.decodeToString()).ifEmpty { "Hidden network" }
     val maker = readable(beacon["Maker"]).ifEmpty { makers.of(result.BSSID) }
-    val channel = "channel ${ScanResult.convertFrequencyMhzToChannelIfSupported(result.frequency)}"
-    val where = listOfNotNull(maker, channel, bandOf(result.frequency), securityOf(result)).joinToString()
     val name = readable(beacon["AP name"]).ifEmpty { network }
-    devices.hear(network, Sighting(result.BSSID, name, where.replaceFirstChar { it.uppercase() }, result.level, beacon + mapOf(
+    devices.hear(network, Sighting(result.BSSID, name, maker ?: result.BSSID, result.level, beacon + mapOf(
       "BSSID" to result.BSSID,
       "Maker" to maker,
+      "Security" to securityOf(result),
+      "Channel" to "${ScanResult.convertFrequencyMhzToChannelIfSupported(result.frequency)}",
+      "Band" to bandOf(result.frequency),
       "Standard" to STANDARDS[result.wifiStandard],
       "Channel width" to WIDTHS.getOrNull(result.channelWidth))))
   }
@@ -82,8 +83,8 @@ class WifiSource(context: Context, private val makers: Makers) : Source(context,
       SECURITY_TYPE_PSK in types && SECURITY_TYPE_SAE in types -> "WPA2/3"
       SECURITY_TYPE_PSK in types -> if ("RSN" in result.capabilities) "WPA2" else "WPA"
       SECURITY_TYPE_SAE in types -> "WPA3"
-      SECURITY_TYPE_EAP in types -> "WPA2-Enterprise"
-      SECURITY_TYPE_EAP_WPA3_ENTERPRISE in types || SECURITY_TYPE_EAP_WPA3_ENTERPRISE_192_BIT in types -> "WPA3-Enterprise"
+      SECURITY_TYPE_EAP in types -> "WPA2-E"
+      SECURITY_TYPE_EAP_WPA3_ENTERPRISE in types || SECURITY_TYPE_EAP_WPA3_ENTERPRISE_192_BIT in types -> "WPA3-E"
       SECURITY_TYPE_OWE in types -> "OWE"
       else -> "Unknown security"
     }

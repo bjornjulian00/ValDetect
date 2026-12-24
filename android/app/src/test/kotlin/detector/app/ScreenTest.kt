@@ -20,16 +20,19 @@ import kotlin.test.assertEquals
 class ScreenTest {
   private val context: Context = RuntimeEnvironment.getApplication()
 
-  private class Pretend(context: Context, name: String, icon: Int, unit: String, line: String, button: String? = null, val groups: List<String>? = null) :
-    Source(context, name, icon, unit, emptyList()) {
-    init {
-      status = line
-      action = button?.let { Action(it) {} }
-    }
-
+  private class Pretend(context: Context, name: String, icon: Int, unit: String, icons: Map<String, Int> = emptyMap(), val groups: List<String>? = null) :
+    Source(context, name, icon, unit, emptyList(), icons) {
     override fun order(found: Set<String>) = groups?.sortedBy { it !in found } ?: found
     override fun listen() {}
-    fun open(name: String) = open(devices.all().first { it.name == name }, isAlone = true)
+
+    fun show(problem: Problem? = null, isOn: Boolean? = true, isActive: Boolean? = null, tuned: String = "") {
+      this.problem = problem
+      this.isOn = isOn
+      this.isActive = isActive
+      this.tuned = tuned
+    }
+
+    fun open(name: String, isAlone: Boolean = true) = open(devices.all().first { it.name == name }, isAlone)
 
     fun hear(group: String, name: String, where: String, level: Int, vararg facts: Pair<String, String>) {
       val station = if (group == "PMR446") Station(446_043_750, Sound.NARROW_FM) else null
@@ -37,86 +40,112 @@ class ScreenTest {
     }
   }
 
-  private val radio = Pretend(context, "Radio", R.drawable.radio, "dB", "Listening at 446.1 MHz", groups = GROUPS)
-  private val wifi = Pretend(context, "Wi-Fi", R.drawable.wifi, "dBm", "9 access points, a scan every 31 s")
-  private val bluetooth = Pretend(context, "Bluetooth", R.drawable.bluetooth, "dBm", "Passive, 9 devices", "Go active")
+  private val radio = Pretend(context, "Radio", R.drawable.radio, "dB", RADIO_ICONS, GROUPS)
+  private val wifi = Pretend(context, "Wi-Fi", R.drawable.wifi, "dBm")
+  private val bluetooth = Pretend(context, "Bluetooth", R.drawable.bluetooth, "dBm", BLUETOOTH_ICONS)
+  private val nfc = Pretend(context, "NFC", R.drawable.contactless, "")
 
-  private val nfc = Pretend(context, "NFC", R.drawable.contactless, "", "Hold a badge against the phone")
+  private fun draw(name: String, tab: Int) = captureRoboImage("build/pictures/$name${if (isNight()) "" else "-light"}.png") { Screen(listOf(radio, wifi, bluetooth, nfc), tab) }
 
-  private fun draw(name: String, tab: Int) = captureRoboImage("build/pictures/$name.png") { Screen(listOf(radio, wifi, bluetooth, nfc), tab) }
+  private fun isNight() = context.resources.configuration.isNightModeActive
 
   @Test
   fun radio() {
-    radio.hear("Aircraft", "AEE601", "ICAO 468123", -52, "Altitude" to "11000 ft (3353 m)")
+    radio.show(isOn = null, tuned = "446.1 MHz")
+    radio.hear("Aircraft", "KLM1023", "ICAO 484CB8", -52, "Altitude" to "11000 ft (3353 m)", "Speed" to "310 kt (574 km/h)")
     radio.hear("Aircraft", "RYR4KP", "ICAO 4CA8E5", -71, "Altitude" to "38000 ft (11582 m)")
     radio.hear("TETRA", "393.1125 MHz", "Network 204-1234", -64, "Country code" to "204")
-    radio.hear("PMR446", "Channel 4", "446.0438 MHz", -48, "Type" to "Analogue FM", "Privacy tone" to "88.5 Hz")
+    radio.hear("PMR446", "Channel 4", "446.0438 MHz", -48, "Type" to "Analogue FM", "Privacy tone" to "88.5 Hz", "Encryption" to "None")
+    radio.hear("PMR446", "Channel 7", "446.0813 MHz", -66, "Type" to "DMR")
     radio.hear("Smart meters", "Water meter", "BMT 18161270", -77, "Maker" to "BMT")
+    radio.hear("Remotes and sensors", "Gate remote", "Code B38", -58, "Code" to "Fixed, can be recorded and played back", "Button" to "1")
+    radio.hear("Remotes and sensors", "Thermometer", "21.4 °C, 45%", -69, "Battery" to "Low")
+    radio.hear("Building controls", "Z-Wave node 12", "Home D1F0A8B2", -61, "Encryption" to "S2")
+    radio.hear("4G masts", "Cell 301", "796 MHz", -70, "Band" to "B20 (800 MHz)")
     draw("radio", 0)
-    radio.open("Channel 4")
+    radio.toggle("PMR446")
+    radio.open("Channel 4", isAlone = false)
     draw("details", 0)
   }
 
   @Test
   fun wifi() {
-    wifi.hear("Office", "AP-Lobby", "Cisco, channel 36, 5 GHz, WPA3-Enterprise", -41)
-    wifi.hear("Office", "AP-Lobby", "Cisco, channel 5, 6 GHz, WPA3-Enterprise", -47)
-    wifi.hear("Office", "AP-Floor-1", "Cisco, channel 11, 2.4 GHz, WPA2-Enterprise", -58)
-    wifi.hear("FRITZ!Box 7590", "FRITZ!Box 7590", "AVM, channel 6, 2.4 GHz, WPA2/3", -63)
-    wifi.hear("Ziggo4F21", "Ziggo4F21", "Arcadyan, channel 11, 2.4 GHz, WPA2", -70)
-    wifi.hear("Ziggo4F21", "Ziggo4F21", "Arcadyan, channel 44, 5 GHz, WPA2", -74)
-    wifi.hear("Hidden network", "Hidden network", "Channel 1, 2.4 GHz, WPA2", -79)
-    wifi.hear("Hidden network", "Hidden network", "Channel 6, 2.4 GHz, WPA2", -84)
-    wifi.hear("HP-Print-A4", "HP-Print-A4", "HP, channel 1, 2.4 GHz, Open", -86)
+    fun hear(network: String, name: String, maker: String, level: Int, security: String, channel: Int, band: String, vararg facts: Pair<String, String>) =
+      wifi.hear(network, name, maker, level, "Security" to security, "Channel" to "$channel", "Band" to "$band GHz", *facts)
+    wifi.show()
+    hear("Office", "AP-Lobby", "Cisco", -41, "WPA3-E", 36, "5", "Standard" to "Wi-Fi 6", "Clients" to "12")
+    hear("Office", "AP-Lobby", "Cisco 6", -47, "WPA3-E", 5, "6", "Standard" to "Wi-Fi 7", "Clients" to "3")
+    hear("Office", "AP-Floor-1", "Cisco", -58, "WPA2-E", 11, "2.4", "Standard" to "Wi-Fi 6", "Clients" to "31")
+    hear("Guest", "Guest", "Cisco", -44, "Open", 40, "5", "Standard" to "Wi-Fi 6", "Clients" to "7")
+    hear("FRITZ!Box 7590", "FRITZ!Box 7590", "AVM", -63, "WPA2/3", 6, "2.4", "Standard" to "Wi-Fi 6", "WPS" to "On")
+    hear("Ziggo4F21", "Ziggo4F21", "Arcadyan", -70, "WPA2", 11, "2.4", "Standard" to "Wi-Fi 4")
+    hear("Ziggo4F21", "Ziggo4F21", "Arcadyan 5", -74, "WPA2", 44, "5", "Standard" to "Wi-Fi 5")
+    hear("Pixel_8812", "Pixel_8812", "72:1C:9A:04:5E:B1", -66, "WPA3", 149, "5", "Standard" to "Wi-Fi 6")
+    hear("Hidden network", "Hidden network", "TP-Link", -79, "WPA2", 1, "2.4")
+    hear("Warehouse-scanners", "Warehouse-scanners", "Zebra", -81, "WEP", 3, "2.4", "Standard" to "802.11a/b/g")
+    hear("HP-Print-A4", "HP-Print-A4", "HP", -86, "Open", 1, "2.4", "Standard" to "Wi-Fi 4", "WPS" to "On")
+    draw("wifi", 1)
     wifi.toggle("Office")
     wifi.toggle("Ziggo4F21")
-    draw("wifi", 1)
+    draw("wifi-open", 1)
   }
 
   @Test
   fun bluetooth() {
-    bluetooth.hear(TRACKERS, "AirTag", "C4:12:9A:33:01:7E", -52)
-    bluetooth.hear(TRACKERS, "Samsung SmartTag", "5F:0B:C2:1D:88:43", -71)
-    bluetooth.hear(GADGETS, "Flipper Zero", "80:E1:26:0C:7D:19", -60)
-    for (n in 0 until 5) bluetooth.hear(COMPUTERS, "Apple device", "4F:0B:C2:1D:88:4$n", -60 - n)
+    bluetooth.show(isActive = false)
+    bluetooth.hear(TRACKERS, "AirTag", "C4:12:9A:33:01:7E", -52, "Owner" to "Away", "Battery" to "Full")
+    bluetooth.hear(TRACKERS, "Samsung SmartTag", "5F:0B:C2:1D:88:43", -71, "Owner" to "Nearby", "Battery" to "Low")
+    bluetooth.hear(GADGETS, "Flipper Zero", "80:E1:26:0C:7D:19", -60, "Watch out" to "Can copy badges")
+    bluetooth.hear(AUDIO, "Sony WH-1000XM5", "4C:87:5D:20:11:9F", -63, "WhisperPair" to "Vulnerable unless patched", "Pairing mode" to "Off")
+    for (n in 0 until 5) bluetooth.hear(COMPUTERS, "Apple device", "4F:0B:C2:1D:88:4$n", -60 - n, "Activity" to if (n == 0) "On a call" else "Idle")
     bluetooth.hear(BEACONS, "iBeacon", "E1:0A:44:9B:20:C6", -83)
     draw("bluetooth", 2)
+    bluetooth.toggle(TRACKERS)
+    draw("bluetooth-open", 2)
     bluetooth.toggleNew()
-    assertEquals(9, bluetooth.known?.size)
-    bluetooth.hear(TRACKERS, "Tile", "D3:51:0C:7E:A2:94", -58)
+    assertEquals(10, bluetooth.known?.size)
+    bluetooth.hear(TRACKERS, "Tile tracker", "D3:51:0C:7E:A2:94", -58)
     draw("new", 2)
   }
 
   @Test
   fun nfc() {
+    nfc.show()
     nfc.hear("MIFARE Classic 1K", "MIFARE Classic 1K", "Number 5A3C91E7", 0, "Can be copied" to "Yes", "Encryption" to "Crypto1 (broken)",
-      "Number" to "Permanent", "Standard" to "ISO 14443-A")
-    nfc.hear("MIFARE DESFire EV2", "MIFARE DESFire EV2", "Number 04612A9A7B5C80", 0)
-    nfc.hear("MIFARE DESFire EV2", "MIFARE DESFire EV2", "Number 0461B0125D5C80", 0)
-    nfc.hear("HID Seos", "HID Seos", "Randomized number", 0)
+      "Number" to "Permanent", "Radio standard" to "ISO 14443-A")
+    nfc.hear("MIFARE DESFire EV2", "MIFARE DESFire EV2", "Number 04612A9A7B5C80", 0, "Can be copied" to WITH_KEYS, "Encryption" to "3DES or AES")
+    nfc.hear("MIFARE DESFire EV2", "MIFARE DESFire EV2", "Number 0461B0125D5C80", 0, "Can be copied" to WITH_KEYS, "Encryption" to "3DES or AES")
+    nfc.hear("HID Seos", "HID Seos", "Randomized number", 0, "Can be copied" to WITH_KEYS, "Encryption" to "AES")
     nfc.open("MIFARE Classic 1K")
     draw("nfc", 3)
   }
 
   @Test
   @Config(qualifiers = "w411dp-h891dp-notnight-xxhdpi")
+  fun light() {
+    wifi()
+  }
+
+  @Test
   fun off() {
-    captureRoboImage("build/pictures/off.png") { Screen(listOf(Pretend(context, "Wi-Fi", R.drawable.wifi, "dBm", "Wi-Fi is off", "Turn on"))) }
+    wifi.show(Problem("Wi-Fi is off"), isOn = false)
+    draw("off", 1)
   }
 
   @Test
   fun opens() {
     val app = context as App
     ActivityScenario.launch(MainActivity::class.java).use {
-      for (n in 0 until 100) if (app.sources[0].status == "") Thread.sleep(100)
-      assertEquals("No RTL-SDR dongle connected", app.sources[0].status)
+      for (n in 0 until 100) if (app.sources[0].problem == null) Thread.sleep(100)
+      assertEquals("No RTL-SDR dongle connected", app.sources[0].problem?.text)
     }
   }
 
   @Test
   fun asksForNoMoreThanItNeeds() {
     val asked = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions!!
-    val needed = listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_WIFI_STATE", "CHANGE_WIFI_STATE", "BLUETOOTH_SCAN", "NFC")
+    val needed = listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_WIFI_STATE", "CHANGE_WIFI_STATE", "BLUETOOTH_SCAN",
+      "BLUETOOTH_CONNECT", "NFC")
     assertEquals(needed.map { "android.permission.$it" }, asked.filter { it.startsWith("android.") })
   }
 }

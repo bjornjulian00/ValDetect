@@ -49,7 +49,7 @@ fun badgeFrom(standard: String, number: String, kind: Int, history: String, ask:
     "Encryption" to badge.encryption,
     "Number" to if (isRandom) "Randomized continually" else if (standard == TYPE_B) null else "Permanent",
     "Chip maker" to CHIP_MAKERS[maker],
-    "Standard" to standard))
+    "Radio standard" to standard))
 }
 
 private fun classic(kind: Int): Badge {

@@ -19,16 +19,17 @@ class NfcSource(context: Context) : Source(context, "NFC", R.drawable.contactles
   private val adapter: NfcAdapter? = NfcAdapter.getDefaultAdapter(context)
   private var reader: Activity? = null
 
+  override fun switchPlace() = Settings.Panel.ACTION_NFC
+
   override fun order(found: Set<String>) = found.reversed()  // The newest on top
 
   override fun listen() {
     devices.forgetBefore(clock() - BADGE_MILLIS)
-    if (!isReady(adapter?.isEnabled == true, Settings.Panel.ACTION_NFC)) {
+    if (!isReady(adapter?.isEnabled == true)) {
       reader = null
       return
     }
-    action = null
-    status = "Hold a badge against the phone"
+    if (devices.all().isEmpty()) problem = Problem("Hold a badge against the phone")
     if (reader == activity) return
     reader = activity
     activity?.let { adapter?.enableReaderMode(it, ::read, ANY_BADGE or QUIETLY, null) }

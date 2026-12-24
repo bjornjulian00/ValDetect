@@ -83,12 +83,13 @@ class TwoWay(group: String, channels: List<Channel>) : ChannelDetector(group, ch
       Sighting(channel.name, channel.name, megahertz(channel.hz), level, facts, station)
 
     val dmr = findDmr(sound)
-    if (dmr.isNotEmpty()) return sighting(mapOf("Type" to "Digital (DMR)") + dmr)
+    if (dmr.isNotEmpty()) return sighting(mapOf("Type" to "DMR") + dmr)
     if (swingOf(narrow) > FM_SWING || carrierShare(wide, VOICE_WIDTH) > BARE_CARRIER) return null
     val spoken = whileLoud(sound, strengthOf(narrow))
     val tone = findTone(spoken)
     if (tone == null && isEven(spoken)) return if (pagesIn(sound) == null) sighting(mapOf("Type" to "Other digital")) else null
-    return sighting(mapOf("Type" to "Analogue FM", "Privacy tone" to (tone ?: "None")), Station(channel.hz, Sound.NARROW_FM))
+    val facts = mapOf("Type" to "Analogue FM", "Privacy tone" to (tone ?: "None"), "Encryption" to "None")
+    return sighting(facts, Station(channel.hz, Sound.NARROW_FM))
   }
 
   // Data keeps swinging just as far, while speech rises and falls with every word.

@@ -161,8 +161,8 @@ private fun samsungTracker(data: List<Int>): Identity {
 
 private fun gadgetFrom(advert: Advert): Identity? {
   val colour = FLIPPER_COLOURS.entries.find { it.key in advert.services }
-  if (colour != null) return Identity(GADGETS, "Flipper Zero", mapOf("Colour" to colour.value))
-  return advert.makers.keys.firstNotNullOfOrNull { GLASSES[it] }?.let { Identity(GADGETS, it) }
+  if (colour != null) return Identity(GADGETS, "Flipper Zero", mapOf("Watch out" to "Can copy badges", "Colour" to colour.value))
+  return advert.makers.keys.firstNotNullOfOrNull { GLASSES[it] }?.let { Identity(GADGETS, it, mapOf("Watch out" to "Can film")) }
 }
 
 private fun audioFrom(advert: Advert): Identity? {
