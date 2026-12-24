@@ -28,6 +28,7 @@ private fun markOf(label: String, value: String): Mark? = when (label) {
   "Owner" -> if (value == "Away") Mark("Owner away", Tone.ALERT) else Mark("Owner near", Tone.SAFE)
   "WhisperPair" -> Mark("WhisperPair", Tone.ALERT)
   "Watch out", "Blocks" -> Mark(value, Tone.ALERT)
+  "This phone" -> if (value == "Registered") Mark("This phone") else null
   "Pairing mode" -> if (value == "On") Mark("Pairing", Tone.WEAK) else null
   "Nearby sharing" -> if (value == "Everyone") Mark("Shares with everyone", Tone.WEAK) else null
   "Case" -> if (value == "Open") Mark("Case open", Tone.WEAK) else null

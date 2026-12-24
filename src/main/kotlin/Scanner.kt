@@ -18,7 +18,7 @@ class Stop(val hz: Int, val rate: Int, val gain: Int, val seconds: Double, val d
 
 class Channel(val hz: Int, val name: String)
 
-fun megahertz(hz: Int) = "%.4f".format(Locale.ROOT, hz / 1e6).trimEnd('0').removeSuffix(".") + " MHz"
+fun megahertz(hz: Number) = "%.4f".format(Locale.ROOT, hz.toDouble() / 1e6).trimEnd('0').removeSuffix(".") + " MHz"
 
 fun channelsFrom(first: Int, last: Int, step: Int, name: (Int) -> String = ::megahertz): List<Channel> {
   return (first..last step step).map { Channel(it, name(it)) }

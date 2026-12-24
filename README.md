@@ -30,6 +30,7 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
 
 | With the phone | What you see |
 |---|---|
+| Cellular | the mast the phone is on and those around it: operator, cell number, band, distance |
 | Wi-Fi | networks and their access points, with maker, channel, security and how many clients the access point reports |
 | Bluetooth | trackers, smart glasses, drones, headphones, phones, computers and beacons, from what they broadcast |
 | NFC | what kind of badge you hold against the phone, how it is encrypted, and whether it can be copied |
@@ -44,12 +45,14 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
 * A red card is open or broken, amber is weak, green is strong, and blue is a Wi-Fi network with company logins. WPS is orange.
 * "Vulnerable unless patched" is a match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test.
 * Android allows a Wi-Fi scan every 31 seconds. Turn off "Wi-Fi scan throttling" in its developer options to get one every 5 seconds.
-* The dongle stops at 1766 MHz, so there is no DECT and no faster 5G. A phone can't see badges at 125 kHz, such as HID Prox.
+* Android tells apps nothing about masts of networks the phone has no SIM card for. The dongle finds those, but only up to 1766 MHz.
+* That limit also rules out DECT. And a phone can't see badges at 125 kHz, such as HID Prox.
 * Analogue radio can be played out loud. What you may listen to differs per country, so check first.
 
 ## How sure it is
 
-The Wi-Fi and Bluetooth tabs have run on a real phone. The app has not met a real dongle or badge yet.
+The Wi-Fi and Bluetooth tabs have run on a real phone, the phone's part of the Cellular tab only on an emulator. The app has not met a
+real dongle or badge yet. The distance to a mast is right on a Pixel from the 6 on, but other phones may show half of it.
 
 * Right on real recordings: TETRA, DMR, FM radio, 2G, LoRa, ships, aircraft and smart meters.
 * The same as another decoder on signals we made: remotes, sensors and building controls ([rtl_433](https://github.com/merbanan/rtl_433)),
@@ -62,9 +65,10 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The app has not met a rea
 | In `src/main/kotlin` | Purpose | Lines of code |
 |---|---|---|
 | `Screen.kt` | everything you see | 277 |
-| `Glance.kt` | what goes on a card, and in which colour | 45 |
-| `Source.kt` | what the tabs share | 129 |
-| `RadioSource.kt` | the dongle, over USB | 177 |
+| `Glance.kt` | what goes on a card, and in which colour | 46 |
+| `Source.kt` | what the tabs share | 132 |
+| `RadioSource.kt` | the dongle, over USB | 178 |
+| `CellularSource.kt` | the phone's own modem, next to the dongle | 107 |
 | `WifiSource.kt` | Wi-Fi | 113 |
 | `BluetoothSource.kt` | Bluetooth | 96 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
@@ -83,8 +87,8 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The app has not met a rea
 | `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 194 |
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 221 |
 | `Jammers.kt` | GPS and alarm jammers | 35 |
-| `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 450 |
-| **Total** | | **4,046** |
+| `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 460 |
+| **Total** | | **4,168** |
 
 Build it with Gradle: `gradle testDebugUnitTest assembleRelease`.
 

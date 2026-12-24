@@ -12,6 +12,21 @@ const val CELL_ROOM = 2 * 168       // Second signals to tell apart
 const val CELL_SURE = 0.55          // How well both signals match, added up. Noise stays under 0.48
 const val PILOT_SURE = 0.003        // How much of what is heard is the pilot of 3G. In noise that stays under 0.0015
 
+// A band that phones use in Europe: its number, the name everyone uses, from where to where masts send in MHz, and its first channel in 4G.
+class Band(val number: Int, val name: Int, val from: Int, val to: Int, first: Int?, val numberIn5G: Int = number) {
+  val channels = if (first == null) IntRange.EMPTY else first until first + 10 * (to - from)  // One every 100 kHz
+}
+
+val BANDS = listOf(
+  Band(28, 700, 758, 788, 9210), Band(20, 800, 791, 821, 6150), Band(8, 900, 925, 960, 3450), Band(32, 1500, 1452, 1496, 9920, 75),
+  Band(3, 1800, 1805, 1880, 1200), Band(1, 2100, 2110, 2170, 0), Band(40, 2300, 2300, 2400, 38650), Band(38, 2600, 2570, 2620, 37750),
+  Band(7, 2600, 2620, 2690, 2750), Band(78, 3500, 3400, 3800, null))
+
+fun bandAt(hz: Number, group: String): String? {
+  val band = BANDS.find { hz.toLong() / 1_000_000 in it.from until it.to } ?: return null
+  return (if (group == "5G") "n${band.numberIn5G}" else "B${band.number}") + " (${band.name} MHz)"
+}
+
 // A place where the first signal of a cell seems to be.
 class Peak(val offset: Int, val root: Int, val at: Int, val match: Double)
 
@@ -23,7 +38,6 @@ interface CellSignals {
   val period: Int         // Samples from one repeat to the next
   val repeats: Int
   val hope: Double        // How many times better than the average place the best has to match. Noise mostly stays under it
-  val prefix: String      // In the names of bands
   fun cellAt(peak: Peak, wave: Wave): Int?
 }
 
@@ -71,7 +85,6 @@ object Lte : TwoSignals {
   override val repeats = 4
   override val hope = 15.0
   override val gap = -137
-  override val prefix = "B"
 
   override val firsts = listOf(25, 29, 34).map { root ->
     val angles = List(62) { n -> -PI * root * (if (n < 31) n * (n + 1) else (n + 1) * (n + 2)) / 63 }
@@ -107,7 +120,6 @@ object Nr : TwoSignals {
   override val repeats = 2
   override val hope = 15.0
   override val gap = 274
-  override val prefix = "n"
 
   override val firsts = shifted("0110111", 4, 0).let { first ->
     List(3) { root -> Wave(FloatArray(127) { first[(it + 43 * root) % 127] }, FloatArray(127), 0.0) }
@@ -137,7 +149,6 @@ object Umts : CellSignals {
   override val period = 1_280
   override val repeats = 60
   override val hope = 2.0
-  override val prefix = "B"
 
   override val firsts = List(2) { root ->
     val chips = FloatArray(256) { (it - root).mod(256).let { n -> PATTERN[n % 16] * FLIPS[n / 16] / 16 } }
@@ -215,9 +226,8 @@ class Cells(override val group: String, private val signals: CellSignals) : Dete
   private fun sightingOf(peak: Peak, capture: Capture): Sighting? {
     val cell = signals.cellAt(peak, capture.wave) ?: return null
     val hz = capture.hz + peak.offset
-    val band = if (hz < 790_000_000) "28 (700 MHz)" else if (hz < 900_000_000) "20 (800 MHz)" else "8 (900 MHz)"
     val power = spectrumOf(capture.wave, 256).powerAt(peak.offset.toDouble(), 900_000.0)
-    return Sighting("$hz $cell", "Cell $cell", megahertz(hz), capture.level(power), mapOf("Band" to signals.prefix + band))
+    return Sighting("$hz $cell", "Cell $cell", megahertz(hz), capture.level(power), mapOf("Band" to bandAt(hz, group)))
   }
 
   private fun spectrumFor(wave: Wave): Wave {

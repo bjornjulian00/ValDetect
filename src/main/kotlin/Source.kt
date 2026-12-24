@@ -27,6 +27,7 @@ abstract class Source(protected val context: Context, val name: String, val icon
   val devices = Devices()
   var problem by mutableStateOf<Problem?>(null)
     protected set
+  open val problems get() = listOfNotNull(problem)
   var isOn by mutableStateOf<Boolean?>(null)  // What the switch shows. The dongle has none, and nor has a radio the app may not use yet
     protected set
   var isActive by mutableStateOf<Boolean?>(null)  // Only Bluetooth can choose between listening and asking
@@ -46,7 +47,7 @@ abstract class Source(protected val context: Context, val name: String, val icon
   protected val isOnScreen get() = activity != null
   private val location = context.getSystemService(LocationManager::class.java)
 
-  fun start(activity: Activity) {
+  open fun start(activity: Activity) {
     this.activity = activity
     worker.execute {
       while (isOnScreen) {
@@ -57,7 +58,7 @@ abstract class Source(protected val context: Context, val name: String, val icon
     }
   }
 
-  fun stop() {
+  open fun stop() {
     activity = null
   }
 
@@ -70,6 +71,8 @@ abstract class Source(protected val context: Context, val name: String, val icon
   fun flip() {
     activity?.startActivity(Intent(switchPlace()))
   }
+
+  open fun heard() = devices.all()
 
   // The groups to show, given the ones with something in them, strongest first.
   open fun order(found: Set<String>): Collection<String> = found
@@ -86,7 +89,7 @@ abstract class Source(protected val context: Context, val name: String, val icon
   }
 
   fun toggleNew() {
-    known = if (known == null) devices.all().map { it.id }.toSet() else null
+    known = if (known == null) heard().map { it.id }.toSet() else null
   }
 
   open fun toggleActive() {}

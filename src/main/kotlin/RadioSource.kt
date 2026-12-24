@@ -31,8 +31,9 @@ val RADIO_ICONS = mapOf(
 private val DONGLE_WORKER = Executors.newSingleThreadExecutor()  // There is one dongle, so the next tab waits until the last one lets go
 
 // What the dongle hears. It goes round all groups, or stays with the one that is folded out, or the device that is opened.
-class RadioSource(context: Context, name: String, icon: Int, private val round: Round) :
+open class RadioSource(context: Context, name: String, icon: Int, private val round: Round) :
   Source(context, name, icon, "dB", emptyList(), RADIO_ICONS, DONGLE_WORKER) {
+  protected open val withoutDongle = "No RTL-SDR dongle connected"
   private val usb = context.getSystemService(UsbManager::class.java)
 
   override fun order(found: Set<String>) = round.groups.sortedBy { it !in found }
@@ -47,7 +48,7 @@ class RadioSource(context: Context, name: String, icon: Int, private val round: 
     tuned = ""
     val device = usb.deviceList.values.find { it.vendorId == REALTEK && it.productId == RTL2832U }
     if (device == null) {
-      problem = Problem("No RTL-SDR dongle connected")
+      problem = Problem(withoutDongle)
       devices.forgetBefore(clock())
       return
     }

@@ -12,6 +12,10 @@ import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.os.Bundle
 import android.provider.Settings
+import android.telephony.CellInfo
+import android.telephony.CellInfo.UNAVAILABLE
+import android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID
+import android.telephony.TelephonyManager
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -19,6 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.*
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -105,8 +110,42 @@ class SourceTest {
     Thread.sleep(2 * SECOND)
     assertNull(cellular.problem)
     radio.stop()
-    expect("No RTL-SDR dongle connected") { cellular.problem?.text }
+    expect("Connect the dongle for other networks") { cellular.problem?.text }
     cellular.stop()
+  }
+
+  private fun cell(number: Int, channel: Int, isOurs: Boolean = false): CellInfo {
+    val identity = CellIdentityLteBuilder.newBuilder().setPci(number).setEarfcn(channel).setLongOperatorName("")
+    if (isOurs) identity.setLongOperatorName("KPN").setMcc("204").setMnc("08").setTac(5).setCi(31604492)
+    val strength = CellSignalStrengthLteBuilder.newBuilder().setRsrp(-95).setTimingAdvance(if (isOurs) 7 else UNAVAILABLE)
+    return CellInfoLteBuilder.newBuilder().setRegistered(isOurs).setCellIdentity(identity.build()).setCellSignalStrength(strength.build()).build()
+  }
+
+  @Test
+  fun asksTheModemForMasts() {
+    shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS, true)
+    phone.grantPermissions(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
+    location.setLocationEnabled(true)
+    val manager = app.getSystemService(TelephonyManager::class.java)
+    val modem = shadowOf(manager)
+    modem.setTelephonyManagerForSubscriptionId(INVALID_SUBSCRIPTION_ID, manager)
+    val new = CellInfoNrBuilder.newBuilder().setCellIdentity(CellIdentityNrBuilder.newBuilder().setPci(512).setNrarfcn(636_000).build())
+      .setCellSignalStrength(CellSignalStrengthNrBuilder.newBuilder().setSsRsrp(-104).build()).build()
+    modem.setCallbackCellInfos(listOf(cell(88, 6300, isOurs = true), cell(12, 1300), new))
+    val cellular = app.sources[1]
+    fun found() = cellular.heard().map { "${it.group} ${it.name}, ${it.where}, ${it.facts["Band"]}" }.sorted()
+    val wanted = listOf("4G Cell 12, 1815 MHz, B3 (1800 MHz)", "4G Cell 88, KPN, 806 MHz, B20 (800 MHz)", "5G Cell 512, 3540 MHz, n78 (3500 MHz)")
+    cellular.start(activity)
+    expect(wanted) { found() }
+    val facts = cellular.heard().single { it.name == "Cell 88" }.facts
+    assertEquals("Registered, 204-08, About 585 m, -95 dBm", listOf("This phone", "Network", "Distance", "RSRP").joinToString { facts[it]!! })
+    assertEquals(listOf("4G", "5G"), cellular.order(setOf("4G", "5G")).sorted())
+    Settings.Global.putInt(app.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 1)
+    expect(listOf("Cellular is off", "Connect the dongle for other networks")) { cellular.problems.map { it.text } }
+    cellular.stop()
+    Thread.sleep(2 * SECOND)
+    cellular.devices.hear("4G", Sighting("806000000 88", "Cell 88", "806 MHz", -60), "4G/806000000 88")  // As the dongle does
+    assertEquals(wanted, found())
   }
 
   // Android has no public way to make a badge up.
