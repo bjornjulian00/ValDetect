@@ -94,7 +94,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `Scanner.kt` | where to listen, for what, and going round | 172 |
 | `Devices.kt` | what was heard lately | 57 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
-| `Dmr.kt` | digital walkie-talkies | 73 |
+| `Dmr.kt` | digital walkie-talkies | 74 |
 | `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 216 |
 | `Pagers.kt` | pager networks | 91 |
 | `Broadcast.kt` | FM radio | 85 |
@@ -118,7 +118,7 @@ The Wi-Fi and Bluetooth tabs have run on a real phone. The Radio tab has not met
 | `WifiSource.kt` | Wi-Fi | 115 |
 | `BluetoothSource.kt` | Bluetooth | 97 |
 | `NfcSource.kt` | NFC | 72 |
-| **Total** | | **3,967** |
+| **Total** | | **3,968** |
 
 To run the detectors on a recording: `./gradlew :core:run --args="recording.cu8 868900000 1600000"` in `android`.
 

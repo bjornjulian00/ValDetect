@@ -8,6 +8,7 @@ import kotlin.math.abs
 const val DMR_SYMBOL = 10       // Samples in each symbol
 const val DMR_SYNC_SYMBOLS = 24
 const val DMR_TURN = 288        // Symbols until the same radio sends again
+const val DMR_EVERYONE = 0xFFFFFF
 
 // Sync symbols are only ever the highest or the lowest of the four, so the first bit of each tells which.
 class DmrSync(val from: String, val isData: Boolean, sync: Long) {
@@ -62,7 +63,7 @@ private fun callFrom(shaped: FloatArray, start: Int): Map<String, String> {
   fun number(at: Int) = (call[at] shl 16) + (call[at + 1] shl 8) + call[at + 2]
   return mapOf(
     "Caller" to "Radio ${number(6)}",
-    "Called" to "$kind ${number(3)}",
+    "Called" to if (number(3) == DMR_EVERYONE) "Everyone" else "$kind ${number(3)}",
     "Encryption" to if (call[2] and 64 != 0) "On" else "None")
 }
 

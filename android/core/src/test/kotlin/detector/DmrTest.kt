@@ -34,6 +34,7 @@ class DmrTest {
     assertEquals(open, factsOf(0x755FD7DF75F7, "05060f05000a0500030c0c0006000506"))
     val secret = mapOf("Type" to "DMR", "Sender" to "Handset", "Caller" to "Radio 2041234", "Called" to "Radio 2041299", "Encryption" to "On")
     assertEquals(secret, factsOf(0x7F7D5DD57DFD, "050f1705093ae4b1333c05a0ffa944c6"))
+    assertEquals("Everyone", factsOf(0x755FD7DF75F7, "181839393939303030332d39122e2d06")["Called"])
   }
 
   @Test
