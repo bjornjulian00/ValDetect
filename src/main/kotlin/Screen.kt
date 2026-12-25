@@ -88,51 +88,62 @@ private fun DeviceList(source: Source, edges: PaddingValues) {
     }
   }
   val list = rememberLazyListState()
-  val entries = entriesOf(source, now)
+  val found = source.heard().sortedBy { it.firstHeard }.sortedByDescending { it.best }.groupBy { it.group }
+  val (heard, unheard) = source.order(found.keys).partition { it in found }
+  val groups = heard.map { found.getValue(it) }
 
   LazyColumn(Modifier.fillMaxSize().padding(edges), list, PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
     item { TopCards(source) }
-    itemsIndexed(entries, { _, entry -> entry.key }) { n, entry ->
-      Box(Modifier.animateItem()) {
-        entry.draw(ListItemDefaults.segmentedShapes(n, entries.size)) {
+    for (section in sectionsOf(source, groups, now)) itemsIndexed(section, { _, entry -> entry.key }) { n, entry ->
+      Box(Modifier.animateItem().padding(bottom = if (n == section.lastIndex) 14.dp else 0.dp)) {
+        entry.draw(ListItemDefaults.segmentedShapes(n, section.size)) {
           // What is tapped stays in its place, also when the stack above it folds away
           val place = list.layoutInfo.visibleItemsInfo.find { it.key == entry.key }?.offset ?: 0
           entry.tap()
-          list.requestScrollToItem(1 + entriesOf(source, now).indexOfFirst { it.key == entry.key }, -place)
+          list.requestScrollToItem(1 + sectionsOf(source, groups, now).flatten().indexOfFirst { it.key == entry.key }, -place)
         }
       }
     }
+    if (unheard.isNotEmpty()) item { Unheard(source, unheard) }
   }
 }
 
-// Groups that fold out, except that a device alone in its group is shown right away.
-private fun entriesOf(source: Source, now: Long) = buildList {
-  val found = source.heard().sortedBy { it.firstHeard }.sortedByDescending { it.best }.groupBy { it.group }
-  for (group in source.order(found.keys)) {
-    val devices = found[group].orEmpty()
+// Groups fold out, except that a device alone in its group is shown right away. What is unfolded stands apart from the rest.
+private fun sectionsOf(source: Source, groups: List<List<Device>>, now: Long): List<List<Entry>> {
+  val sections = mutableListOf(mutableListOf<Entry>())
+  for (devices in groups) {
+    val group = devices.first().group
     val icon = source.icons[group] ?: source.icon
     val isAlone = devices.size == 1
     val isUnfolded = group == source.unfolded
-    if (!isAlone) add(Entry("group $group", { source.toggle(group) }) { shapes, onClick ->
+    if (isUnfolded) sections.add(mutableListOf())
+    val section = sections.last()
+    if (!isAlone) section.add(Entry("group $group", { source.toggle(group) }) { shapes, onClick ->
       CardRow(source.cardOf(group, devices), icon, isUnfolded, shapes, onClick) {
         Icon(painterResource(R.drawable.unfold), null, Modifier.rotate(if (isUnfolded) 180f else 0f))
-        devices.firstOrNull()?.let { Signal(source, it) }  // The loudest
+        Signal(source, devices.first())  // The loudest
       }
     })
-    if (!isAlone && !isUnfolded) continue
-    for (device in devices) {
+    for (device in if (isAlone || isUnfolded) devices else emptyList()) {
       val isOpen = device.id == source.opened
-      add(Entry("device ${device.id}", { source.open(device, isAlone) }) { shapes, onClick ->
-        CardRow(source.cardOf(device, isAlone), icon, isOpen, shapes, onClick) { Signal(source, device) }
+      section.add(Entry("device ${device.id}", { source.open(device, isAlone) }) { shapes, onClick ->
+        CardRow(source.cardOf(device, isAlone), icon.takeIf { isAlone }, isOpen, shapes, onClick) { Signal(source, device) }
       })
-      if (isOpen) add(Entry("details ${device.id}") { shapes, _ -> Details(source, device, now, shapes) })
+      if (isOpen) section.add(Entry("details ${device.id}") { shapes, _ -> Details(source, device, now, shapes) })
     }
+    if (isUnfolded) sections.add(mutableListOf())
   }
+  return sections
 }
 
+// What is open or on is only a little lighter. The colours of the phone are for the switches and the signal.
 @Composable
-private fun cardColors() = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+private fun cardColors() = ListItemDefaults.segmentedColors(
+  containerColor = MaterialTheme.colorScheme.surfaceContainer,
+  selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+  selectedContentColor = MaterialTheme.colorScheme.onSurface,
+  selectedTrailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
 
 // The switches, next to each other if they fit, and below them what there is to know.
 @Composable
@@ -149,53 +160,74 @@ private fun TopCards(source: Source) {
       }
     }
     for (note in source.notes) {
-      SegmentedListItem(shapes, colors = cardColors(),
-        trailingContent = { if (note.button != "") Button(note.press) { Text(note.button) } }) { Text(note.text) }
+      if (note.button == "") Text(note.text, Modifier.padding(16.dp, 8.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+      else SegmentedListItem(shapes, colors = cardColors(), trailingContent = { Button(note.press) { Text(note.button) } }) {
+        Text(note.text)
+      }
+    }
+  }
+}
+
+// Groups without anything in them yet. Picking one makes the dongle listen there only.
+@Composable
+private fun Unheard(source: Source, groups: List<String>) {
+  Column {
+    Text("Nothing heard yet", Modifier.padding(16.dp, 8.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      for (group in groups) FilterChip(group == source.unfolded, { source.toggle(group) }, { Text(group) },
+        leadingIcon = { Icon(painterResource(source.icons[group] ?: source.icon), null, Modifier.size(FilterChipDefaults.IconSize)) })
     }
   }
 }
 
 // A card of the list, for a group or for a device.
 @Composable
-private fun CardRow(card: Card, icon: Int, isOpen: Boolean, shapes: ListItemShapes, onClick: () -> Unit, end: @Composable () -> Unit) {
+private fun CardRow(card: Card, icon: Int?, isOpen: Boolean, shapes: ListItemShapes, onClick: () -> Unit, end: @Composable () -> Unit) {
   SegmentedListItem(selected = isOpen, onClick = onClick, shapes = shapes, colors = cardColors(),
-    leadingContent = { Block(card, icon) },
+    leadingContent = { Block(card.note, icon) },
     trailingContent = {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { end() }
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { end() }
     }) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(card.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      if (card.marks.isEmpty() && card.rest == "") return@Column
-      // One line, without the labels that do not fit
-      FlowRow(Modifier, Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically, maxLines = 1) {
-        for (mark in card.marks) {
-          Coloured(mark.tone, MaterialTheme.shapes.extraSmall) {
-            Text(mark.text, Modifier.padding(6.dp, 1.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-          }
-        }
-        Text(card.rest, Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-          maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      // Both are one line, and leave out what does not fit
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), maxLines = 1) {
+        Text(card.title, Modifier.alignByBaseline(), style = MaterialTheme.typography.titleMedium, maxLines = 1,
+          overflow = TextOverflow.Ellipsis)
+        Text(card.aside, Modifier.alignByBaseline(), MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+          style = MaterialTheme.typography.bodyMedium)
+      }
+      if (card.marks.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), maxLines = 1) {
+        for (mark in card.marks) Bubble(mark)
       }
     }
   }
 }
 
+// A label of a card. Only an alert has a solid colour, so that it stands out from the rest.
 @Composable
-private fun Coloured(tone: Tone, shape: Shape, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  val ink = when (tone) {
-    Tone.PLAIN -> MaterialTheme.colorScheme.onSurfaceVariant
-    Tone.WEAK, Tone.SIDE_DOOR -> Color.Black
-    else -> Color.White
+private fun Bubble(mark: Mark) {
+  val colour = COLOURS[mark.tone]
+  val (back, ink) = when {
+    colour == null -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
+    mark.tone == Tone.ALERT -> colour to Color.White
+    isSystemInDarkTheme() -> colour.copy(alpha = 0.35f) to lerp(colour, Color.White, 0.6f)
+    else -> colour.copy(alpha = 0.25f) to lerp(colour, Color.Black, 0.6f)
   }
-  Surface(modifier, shape, COLOURS[tone] ?: MaterialTheme.colorScheme.surfaceContainerHighest, ink, content = content)
+  Surface(shape = MaterialTheme.shapes.extraSmall, color = back, contentColor = ink) {
+    Text(mark.text, Modifier.padding(6.dp, 2.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+  }
 }
 
+// The picture of a card, or a short note such as "5 GHz" in its place.
 @Composable
-private fun Block(card: Card, icon: Int) {
-  Coloured(card.tone, MaterialTheme.shapes.medium, Modifier.size(48.dp * LocalDensity.current.fontScale)) {
+private fun Block(note: String, icon: Int?) {
+  val size = Modifier.size(44.dp * LocalDensity.current.fontScale)
+  if (icon == null && note == "") return Spacer(size)
+  val colours = MaterialTheme.colorScheme
+  Surface(size, MaterialTheme.shapes.medium, colours.surfaceContainerHighest, colours.onSurfaceVariant) {
     Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-      if (card.number == "") Icon(painterResource(icon), null) else Text(card.number, style = MaterialTheme.typography.titleMedium)
-      if (card.note != "") Text(card.note, style = MaterialTheme.typography.labelSmall)
+      if (icon != null) Icon(painterResource(icon), null) else Text(note.substringBefore(' '), style = MaterialTheme.typography.titleSmall)
+      if (' ' in note) Text(note.substringAfter(' '), style = MaterialTheme.typography.labelSmall)
     }
   }
 }
@@ -203,28 +235,31 @@ private fun Block(card: Card, icon: Int) {
 @Composable
 private fun Signal(source: Source, device: Device) {
   if (source.unit == "") return
-  Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Row(Modifier.height(16.dp), Arrangement.spacedBy(2.dp), Alignment.Bottom) {
-      for (bar in 1..BARS) {
-        val isFull = device.latest.level >= NO_BARS + bar * BAR_STEP
-        val colour = if (isFull) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        Box(Modifier.width(4.dp).fillMaxHeight(bar.toFloat() / BARS).background(colour, MaterialTheme.shapes.extraSmall))
-      }
+  Row(Modifier.height(18.dp), Arrangement.spacedBy(2.dp), Alignment.Bottom) {
+    for (bar in 1..BARS) {
+      val isFull = device.latest.level >= NO_BARS + bar * BAR_STEP
+      val colour = if (isFull) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+      Box(Modifier.width(4.dp).fillMaxHeight(bar.toFloat() / BARS).background(colour, MaterialTheme.shapes.extraSmall))
     }
-    Text("${device.latest.level}", style = MaterialTheme.typography.labelSmall)
   }
 }
 
 @Composable
 private fun Details(source: Source, device: Device, now: Long, shapes: ListItemShapes) {
-  val strength = if (source.unit != "") mapOf("Best signal" to "${device.best} ${source.unit}") else emptyMap()
-  val facts = device.facts + strength + mapOf(
+  val facts = device.facts + mapOf(
     "Heard" to "${device.times} times",
     "First heard" to ago(now - device.firstHeard),
     "Last heard" to ago(now - device.lastHeard))
   SegmentedListItem(shapes, colors = cardColors()) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      if (source.unit != "") Levels(device.levels)
+      if (source.unit != "") Row(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(24.dp), Alignment.Bottom) {
+        Column {
+          Text("${device.latest.level} ${source.unit}", style = MaterialTheme.typography.headlineSmall)
+          Text("Best ${device.best} ${source.unit}", color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium)
+        }
+        Levels(device.levels)
+      }
       device.latest.station?.let {
         Button({ source.play(it) }, Modifier.fillMaxWidth()) { Text(if (source.playing == it) "Stop" else "Listen") }
       }
@@ -241,10 +276,11 @@ private fun Details(source: Source, device: Device, now: Long, shapes: ListItemS
 // The latest signal strengths, newest on the right.
 @Composable
 private fun Levels(levels: List<Int>) {
-  Row(Modifier.fillMaxWidth().height(64.dp), Arrangement.spacedBy(2.dp), Alignment.Bottom) {
-    for (level in List(LEVELS_KEPT - levels.size) { QUIETEST } + levels) {
+  Row(Modifier.fillMaxWidth().height(56.dp), Arrangement.spacedBy(2.dp), Alignment.Bottom) {
+    for ((n, level) in (List(LEVELS_KEPT - levels.size) { QUIETEST } + levels).withIndex()) {
       val share = ((level - QUIETEST).toFloat() / (LOUDEST - QUIETEST)).coerceIn(0.03f, 1f)
-      Box(Modifier.weight(1f).fillMaxHeight(share).background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall))
+      val colour = if (n == LEVELS_KEPT - 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+      Box(Modifier.weight(1f).fillMaxHeight(share).background(colour, MaterialTheme.shapes.extraSmall))
     }
   }
 }

@@ -4,8 +4,10 @@ import java.util.Locale
 
 // What remotes, alarm sensors, thermometers and tyre sensors send. Most of it was worked out by the people behind rtl_433.
 
-// What one message gave away. The key tells two of the same kind apart.
-class Found(val key: String, val where: String, val facts: Map<String, String?>)
+// What one message gave away. The number tells two of the same kind apart.
+class Found(val number: String, facts: Map<String, String?>) {
+  val facts = facts + ("Number" to number)
+}
 
 class Parts(private val values: Map<String, Int>) {
   operator fun get(name: String) = values.getValue(name)
@@ -55,14 +57,14 @@ private fun crc(polynomial: Int, width: Int = 8, first: Int = 0) = { bits: IntAr
 fun isSum(bytes: List<Int>) = bytes.dropLast(1).sum() % 256 == bytes.last()
 
 private fun fixedCode(code: String, facts: Map<String, String?>) =
-  Found(code, "Code $code", mapOf("Code" to "Fixed, can be recorded and played back") + facts)
+  Found(code, mapOf("Code" to "Fixed, can be recorded and played back") + facts)
 
 private fun rollingCode(remote: String, facts: Map<String, String?>) =
-  Found(remote, "Remote $remote", mapOf("Code" to "Rolling, different every time") + facts)
+  Found(remote, mapOf("Code" to "Rolling, different every time") + facts)
 
 private fun alarmSensor(number: String, isTriggered: Boolean, isOpen: Boolean, battery: String?) =
-  Found(number, "Sensor $number, ${if (isTriggered) "triggered" else "quiet"}", mapOf(
-    "Case" to if (isOpen) "Open" else "Closed", "Battery" to battery, "Encryption" to "None"))
+  Found(number, mapOf("State" to if (isTriggered) "Triggered" else "Quiet", "Case" to if (isOpen) "Open" else "Closed",
+    "Battery" to battery, "Encryption" to "None"))
 
 private fun batteryOf(parts: Parts): String? {
   val isLow = parts.find("low") ?: parts.find("full")?.let { 1 - it }
@@ -71,9 +73,10 @@ private fun batteryOf(parts: Parts): String? {
 
 private fun weather(parts: Parts, celsius: Double?, humidity: Int? = parts.find("wet")): Found? {
   if (celsius != null && celsius !in -40.0..70.0) return null
-  val number = parts["id"].toString()
-  val reading = listOfNotNull(celsius?.let { "%.1f °C".format(Locale.ROOT, it) }, humidity?.takeIf { it in 1..100 }?.let { "$it%" })
-  return Found(number, reading.joinToString(), mapOf("Number" to number, "Set to channel" to parts.find("channel")?.let { "${it + 1}" },
+  return Found(parts["id"].toString(), mapOf(
+    "Temperature" to celsius?.let { "%.1f °C".format(Locale.ROOT, it) },
+    "Humidity" to humidity?.takeIf { it in 1..100 }?.let { "$it%" },
+    "Set to channel" to parts.find("channel")?.let { "${it + 1}" },
     "Battery" to batteryOf(parts)))
 }
 
@@ -129,9 +132,9 @@ private fun tyre(cars: String, layout: String, scale: Double, offset: Double, be
   return Format("Tyre sensor", layout, times, open) {
     val pressure = it["pressure"] * scale + offset
     val degrees = it["heat"] - below
-    val number = code(numberOf(it), 6)
     if (pressure !in 100.0..900.0 || degrees !in -40..120) null
-    else Found(number, "%.1f bar, %d °C".format(Locale.ROOT, pressure / 100, degrees), mapOf("Number" to number, "Fits" to cars))
+    else Found(code(numberOf(it), 6), mapOf("Pressure" to "%.1f bar".format(Locale.ROOT, pressure / 100), "Temperature" to "$degrees °C",
+      "Fits" to cars))
   }
 }
 

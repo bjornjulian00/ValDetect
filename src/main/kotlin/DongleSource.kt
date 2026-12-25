@@ -19,15 +19,15 @@ const val BLOCK_BYTES = 64 * 1024
 val SDR_ICONS = mapOf(
   "Aircraft" to R.drawable.flight, "Airband" to R.drawable.headset, "Ships" to R.drawable.boat, "Marine radio" to R.drawable.anchor,
   "TETRA" to R.drawable.police, "PMR446" to R.drawable.walkie, "Business radio" to R.drawable.shop, "Pagers" to R.drawable.bell,
-  "Wireless microphones" to R.drawable.microphone, "LoRa" to R.drawable.hub, "Smart meters" to R.drawable.meter,
-  "Building controls" to R.drawable.blinds, "Remotes and sensors" to R.drawable.remote, "Jammers" to R.drawable.jammer,
+  "Microphones" to R.drawable.microphone, "LoRa" to R.drawable.hub, "Smart meters" to R.drawable.meter,
+  "Building controls" to R.drawable.blinds, "Remotes & sensors" to R.drawable.remote, "Jammers" to R.drawable.jammer,
   "FM radio" to R.drawable.broadcast)
 
 private val DONGLE_WORKER = Executors.newSingleThreadExecutor()  // There is one dongle, so the next tab waits until the last one lets go
 
 // What the dongle hears. It goes round all groups, or stays with the one that is folded out, or the device that is opened.
-open class DongleSource(context: Context, name: String, icon: Int, private val round: Round) :
-  Source(context, name, icon, "dB", emptyList(), SDR_ICONS, DONGLE_WORKER) {
+open class DongleSource(context: Context, name: String, icon: Int, private val round: Round, several: String = "devices") :
+  Source(context, name, icon, "dB", emptyList(), several, SDR_ICONS, DONGLE_WORKER) {
   protected open val withoutDongle = "No RTL-SDR dongle connected"
   private val usb = context.getSystemService(UsbManager::class.java)
   private var tuned by mutableStateOf<Int?>(null)  // Where it listens right now

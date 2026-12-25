@@ -65,8 +65,9 @@ class VoiceTest {
     air.add(Wave(half(0), half(1), 640_000.0), 519_675_000, -30.0)
     air.add(transmitFm(DoubleArray(48_000), 480_000.0), 519_900_000, -30.0)
     val found = Microphones("Microphones").detect(air.capture())
-    assertEquals(listOf("519.3 MHz", "519.675 MHz"), found.map { it.where })
-    assertEquals(listOf(mapOf("Type" to "Analogue FM", "Pilot tone" to "33 kHz", "Encryption" to "None"), mapOf("Type" to "Digital")), found.map { it.facts })
+    assertEquals(listOf(
+      mapOf("Type" to "Analogue FM", "Frequency" to "519.3 MHz", "Pilot tone" to "33 kHz", "Encryption" to "None"),
+      mapOf("Type" to "Digital", "Frequency" to "519.675 MHz")), found.map { it.facts })
   }
 
   // Plays a 1 kHz note in ten pieces and measures how much of what comes out is that note.

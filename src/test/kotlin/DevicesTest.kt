@@ -7,11 +7,10 @@ class DevicesTest {
 
   @Test
   fun remembersWhatWasSaidBefore() {
-    devices.hear("Ships", Sighting("244", "EVER DIADEM", "Rotterdam", -40, mapOf("Kind" to "Cargo", "Speed" to "3 kt")))
-    devices.hear("Ships", Sighting("244", "244", "", -50, mapOf("Speed" to "4 kt", "Course" to null)))
+    devices.hear("Ships", Sighting("244", "EVER DIADEM", -40, mapOf("Kind" to "Cargo", "Speed" to "3 kt")))
+    devices.hear("Ships", Sighting("244", "244", -50, mapOf("Speed" to "4 kt", "Course" to null)))
     val ship = devices.all().single()
     assertEquals("EVER DIADEM", ship.name)
-    assertEquals("Rotterdam", ship.where)
     assertEquals(mapOf("Kind" to "Cargo", "Speed" to "4 kt"), ship.facts)
     assertEquals(listOf(-40, -50), ship.levels)
     assertEquals(-40, ship.best)
@@ -19,10 +18,17 @@ class DevicesTest {
   }
 
   @Test
+  fun forgetsWhatIsOver() {
+    devices.hear("Apple", Sighting("1", "iPhone", -40, mapOf("Activity" to "On a call", "Wi-Fi" to "On")))
+    devices.hear("Apple", Sighting("1", "iPhone", -40))
+    assertEquals(mapOf("Wi-Fi" to "On"), devices.all().single().facts)
+  }
+
+  @Test
   fun keepsAFloodOutOfTheMemory() {
     repeat(3 * DEVICES_KEPT) {
-      devices.hear("Trackers", Sighting("real", "AirTag", "", -40))
-      devices.hear("Trackers", Sighting("$it", "Made up", "", -40))
+      devices.hear("Trackers", Sighting("real", "AirTag", -40))
+      devices.hear("Trackers", Sighting("$it", "Made up", -40))
     }
     assertEquals(DEVICES_KEPT, devices.all().size)
     assertTrue(devices.all().any { it.name == "AirTag" && it.times == 3 * DEVICES_KEPT })
@@ -30,10 +36,9 @@ class DevicesTest {
 
   @Test
   fun letsNoHiddenLettersThrough() {
-    val sighting = Sighting("1", "Free\u202e\u200b Wi-Fi\u0007\n", "\u2066here", -40, mapOf("Maker" to "\u0000", "Model" to "x".repeat(500)))
+    val sighting = Sighting("1", "Free\u202e\u200b Wi-Fi\u0007\n", -40, mapOf("Maker" to "\u0000", "Model" to "x".repeat(500)))
     assertEquals("Free Wi-Fi", sighting.name)
-    assertEquals("here", sighting.where)
     assertEquals(mapOf("Model" to "x".repeat(LETTERS_KEPT)), sighting.facts)
-    assertEquals("1", Sighting("1", "\u200b", "", -40).name)
+    assertEquals("1", Sighting("1", "\u200b", -40).name)
   }
 }

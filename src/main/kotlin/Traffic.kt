@@ -58,7 +58,7 @@ class Aircraft(override val group: String) : Detector {
       19 -> speed(bits)
       else -> emptyMap()
     }
-    return Sighting(address, facts["Flight"] ?: address, "ICAO $address", level, facts)
+    return Sighting(address, facts["Flight"].orEmpty(), level, facts + ("ICAO address" to address))
   }
 
   private fun altitude(bits: IntArray): Map<String, String> {
@@ -94,7 +94,7 @@ class Ships(override val group: String) : Detector {
     return (0 until AIS_SYMBOL).flatMap { phase ->
       messagesIn(IntArray((sound.size - phase) / AIS_SYMBOL) { if (sound[phase + it * AIS_SYMBOL] > 0) 1 else 0 }).map {
         val from = phase + it.start * AIS_SYMBOL
-        sightingFrom(it.bits, hz, capture.level(loudestPower(wave.part(from, minOf(from + 800, wave.size)))))
+        sightingFrom(it.bits, capture.level(loudestPower(wave.part(from, minOf(from + 800, wave.size)))))
       }
     }
   }
@@ -124,7 +124,7 @@ class Ships(override val group: String) : Detector {
     return IntArray(bits.size - 16) { bits[it / 8 * 8 + 7 - it % 8] }  // Each byte is sent backwards
   }
 
-  private fun sightingFrom(bits: IntArray, hz: Int, level: Int): Sighting {
+  private fun sightingFrom(bits: IntArray, level: Int): Sighting {
     val type = numberFrom(bits, 0, 6)
     val isStatic = type == 24 && bits.size >= 160
     val identity = "%09d".format(numberFrom(bits, 8, 30))
@@ -144,8 +144,7 @@ class Ships(override val group: String) : Detector {
       isStatic && numberFrom(bits, 38, 2) == 1 -> mapOf("Type" to kindOf(numberFrom(bits, 40, 8)))
       else -> emptyMap()
     }
-    return Sighting(identity, name.ifEmpty { identity }, "MMSI $identity", level,
-      facts.filterValues { it != "" } + ("Frequency" to megahertz(hz)))
+    return Sighting(identity, name, level, facts.filterValues { it != "" } + ("MMSI" to identity))
   }
 
   private fun movement(bits: IntArray, speedAt: Int, courseAt: Int): Map<String, String> {

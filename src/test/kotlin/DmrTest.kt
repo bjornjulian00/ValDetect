@@ -12,7 +12,7 @@ class DmrTest {
     }
     val air = Air(446_100_000, TWO_WAY_RATE, 0.4)
     air.add(fourSteps(turns.reduce(IntArray::plus)), 446_106_250, -35.0)
-    return pmr.detect(air.capture()).single().facts
+    return pmr.detect(air.capture()).single().facts - "Frequency"
   }
 
   private fun factsOf(sync: Long, call: String): Map<String, String> {

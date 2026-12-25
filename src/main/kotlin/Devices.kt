@@ -12,18 +12,17 @@ fun readable(text: String?) = text.orEmpty().filter { it.category !in TRICKS }.t
 
 // One thing heard once. The key is the same every time that thing is heard, and stands in for a name it did not give.
 // Facts it did not give are left out.
-class Sighting(val key: String, name: String, where: String, val level: Int, facts: Map<String, String?> = emptyMap(),
+class Sighting(val key: String, name: String, val level: Int, facts: Map<String, String?> = emptyMap(),
   val station: Station? = null) {  // The station is for what can be listened to
   val name = readable(name).ifEmpty { key }
-  val where = readable(where)
   val facts = facts.mapValues { readable(it.value) }.filterValues { it != "" }
 }
 
 // The same thing, with everything it gave away since it was first heard, and the stop where the dongle last heard it.
 class Device(val id: String, val group: String, val latest: Sighting, before: Device?, val stop: Stop?) {
   val name: String = if (latest.name == latest.key && before != null) before.name else latest.name
-  val where: String = latest.where.ifEmpty { before?.where.orEmpty() }
-  val facts: Map<String, String> = before?.facts.orEmpty() + latest.facts
+  // What it was doing may be over by now
+  val facts: Map<String, String> = (before?.facts.orEmpty() + latest.facts).filterKeys { it != "Activity" || it in latest.facts }
   val levels: List<Int> = (before?.levels.orEmpty() + latest.level).takeLast(LEVELS_KEPT)
   val best: Int = maxOf(latest.level, before?.best ?: latest.level)
   val times: Int = 1 + (before?.times ?: 0)

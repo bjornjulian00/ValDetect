@@ -26,8 +26,9 @@ class Pagers(group: String, channels: List<Channel>) : ChannelDetector(group, ch
     val wave = capture.channel(channel.hz, VOICE_WIDTH, NARROW_SHRINK)
     val pages = pagesIn(frequencyOf(wave)) ?: return null
     val name = if (channel.hz == P2000_HZ) "P2000" else "Pager network"
-    return Sighting(channel.name, name, channel.name, capture.level(loudestPower(wave)), mapOf(
+    return Sighting(channel.name, name, capture.level(loudestPower(wave)), mapOf(
       "Protocol" to pages.protocol,
+      "Frequency" to channel.name,
       "Called" to pages.called.distinct().takeLast(8).joinToString { "%07d".format(it) },
       "Encryption" to if (pages.isReadable) "None" else null))
   }

@@ -28,8 +28,9 @@ class Jammers(override val group: String) : Detector {
   // What is left of a channel in its quietest moments.
   private fun steadyPower(hz: Int, capture: Capture) = capture.powersAt(hz, 100_000.0).sorted().let { it[it.size / 20] }
 
-  private fun sighting(hz: Int, covers: String, level: Int, above: Int) = Sighting("$hz", "Possible jammer", megahertz(hz), level, mapOf(
+  private fun sighting(hz: Int, covers: String, level: Int, above: Int) = Sighting("$hz", "Possible jammer", level, mapOf(
     "Blocks" to if (hz == GPS_HZ) "GPS and Galileo" else "Alarm sensors and remotes",
+    "Frequency" to megahertz(hz),
     "Covers" to covers,
     "Above empty air" to "$above dB"))
 }

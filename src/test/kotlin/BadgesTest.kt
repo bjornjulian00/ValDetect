@@ -23,8 +23,9 @@ class BadgesTest {
   @Test
   fun saysWhatCanBeCopied() {
     val classic = read("1234ABCD", 0x08)
-    assertEquals("MIFARE Classic 1K, Number 1234ABCD", "${classic.name}, ${classic.where}")
-    assertEquals(mapOf("Can be copied" to "Yes", "Encryption" to "Crypto1 (broken)", "Number" to "Permanent", "Radio standard" to TYPE_A), classic.facts)
+    assertEquals("MIFARE Classic 1K", classic.name)
+    assertEquals(mapOf("Can be copied" to "Yes", "Encryption" to "Crypto1 (broken)", "Number" to "1234ABCD", "Radio standard" to TYPE_A),
+      classic.facts)
     val hybrid = read("04A1B2C3D4E5F6", 0x38)
     assertEquals("MIFARE Classic 4K on a smart card", hybrid.name)
     assertEquals("Only the Classic side", hybrid.facts["Can be copied"])
@@ -35,7 +36,7 @@ class BadgesTest {
   fun keepsOneRowForNumbersThatChange() {
     val answer = "00A4040C07A0000002471001" to "9000"
     val passport = read("08A1B2C3", SMART, answer)
-    assertEquals("Passport or identity card, Randomized number", "${passport.name}, ${passport.where}")
+    assertEquals("Passport or identity card, Randomized continually", "${passport.name}, ${passport.facts["Number"]}")
     assertEquals(read("08D4E5F6", SMART, answer).key, passport.key)
     assertEquals("Texas Instruments", read("E007A1B2C3D4E5F6", SMART, standard = VICINITY).facts["Chip maker"])
   }

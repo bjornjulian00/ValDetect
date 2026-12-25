@@ -41,12 +41,12 @@ private val businessChannels = channelsFrom(450_000_000, 470_000_000, 12_500)
 private val business = TwoWay("Business radio", businessChannels)
 private val pagers = Pagers("Pagers", (channelsFrom(169_425_000, 169_800_000, 25_000) + businessChannels +
   listOf(448_425_000, 466_206_250).map { Channel(it, megahertz(it)) }).sortedBy { it.hz })
-private val microphones = Microphones("Wireless microphones")
+private val microphones = Microphones("Microphones")
 private val lora = Lora("LoRa", listOf(433_175_000, 433_375_000, 433_575_000, 868_100_000, 868_300_000, 868_500_000, 869_525_000)
   .map { LoraChannel(it, 125_000) } + LoraChannel(869_525_000, 250_000))
 private val meters = Meters("Smart meters")
 private val controls = BuildingControls("Building controls")
-private val remotes = Remotes("Remotes and sensors", listOf(433_070_000..434_790_000, 868_000_000..869_800_000),
+private val remotes = Remotes("Remotes & sensors", listOf(433_070_000..434_790_000, 868_000_000..869_800_000),
   leaveOut = listOf(868_380_000..868_440_000, 868_850_000..869_050_000))
 private val jammers = Jammers("Jammers")
 private val broadcast = Broadcast("FM radio", channelsFrom(87_500_000, 108_000_000, 100_000))

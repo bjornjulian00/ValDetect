@@ -4,7 +4,7 @@ import kotlin.test.*
 
 class ScannerTest {
   private class Always(override val group: String) : Detector {
-    override fun detect(capture: Capture) = listOf(Sighting("one", "One", megahertz(capture.hz), -50))
+    override fun detect(capture: Capture) = listOf(Sighting("one", megahertz(capture.hz), -50))
   }
 
   private val devices = Devices()
@@ -25,12 +25,12 @@ class ScannerTest {
     scanner.lockedTo = "A"
     scanner.following = "A/one"
     assertEquals(mapOf("A" to 7, "B" to 4), after(4))
-    assertEquals("100 MHz", devices.all().find { it.group == "A" }?.where)
+    assertEquals("100 MHz", devices.all().find { it.group == "A" }?.name)
   }
 
   @Test
   fun forgetsWhatWentQuiet() {
-    devices.hear("C", Sighting("gone", "Gone", "", -50))
+    devices.hear("C", Sighting("gone", "Gone", -50))
     Thread.sleep(5)
     assertEquals(setOf("A", "B", "C"), after(3 * LAPS_TO_FORGET).keys)
     assertEquals(setOf("A", "B"), after(1).keys)

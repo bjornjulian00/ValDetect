@@ -39,7 +39,7 @@ class BroadcastTest {
     air.add(station("RADIO 1 "), 99_500_000, -20.0)
     val found = detector.detect(air.capture()).single()
     assertEquals("RADIO 1", found.name)
-    assertEquals("99.5 MHz", found.where)
-    assertEquals(mapOf("Sound" to "Stereo", "Programme ID" to "1234", "Programme" to "Pop", "Traffic news" to "Yes"), found.facts)
+    assertEquals(mapOf("Frequency" to "99.5 MHz", "Sound" to "Stereo", "Programme ID" to "1234", "Programme" to "Pop",
+      "Traffic news" to "Yes"), found.facts)
   }
 }

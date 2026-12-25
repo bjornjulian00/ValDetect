@@ -19,6 +19,7 @@ class Note(val text: String, val button: String = "", val press: () -> Unit = {}
 
 // A radio to list devices from. Each one is a tab, and only the one on the screen is listening.
 abstract class Source(protected val context: Context, val name: String, val icon: Int, val unit: String, val permissions: List<String>,
+  private val several: String = "devices",  // What to call more than one of what it finds
   val icons: Map<String, Int> = emptyMap(),  // For groups that have one of their own
   private val worker: ExecutorService = Executors.newSingleThreadExecutor()) {
   val devices = Devices()
@@ -69,18 +70,15 @@ abstract class Source(protected val context: Context, val name: String, val icon
   // The groups to show, given the ones with something in them, strongest first.
   open fun order(found: Set<String>): Collection<String> = found
 
-  open fun cardOf(group: String, devices: List<Device>): Card {
+  fun cardOf(group: String, devices: List<Device>): Card {
     val marks = devices.flatMap { marksOf(it.facts) }.filter { it.tone != Tone.PLAIN }.distinct().sortedByDescending { it.tone }
-    val names = devices.map { it.name }.distinct() - group
-    return Card(group, marks, names.joinToString(), note = if (devices.isEmpty()) "" else "${devices.size}")
+    return Card(group, "${devices.size} $several", marks)
   }
 
-  // A device alone in its group says which one that is. Otherwise that is right above it.
+  // A device alone in its group says which one that is. Otherwise that is right above it, and there is room for the band.
   open fun cardOf(device: Device, isAlone: Boolean): Card {
-    val texts = listOf(device.name, device.group, device.where).distinct().filter { it != "" && (isAlone || it != device.group) }
-    val channel = device.name.substringAfter("Channel ", "").substringBefore(' ')
-    return Card(texts.firstOrNull() ?: device.id, marksOf(device.facts - "Band"), texts.drop(1).joinToString(), channel,
-      device.facts["Band"].orEmpty())
+    if (!isAlone) return Card(device.name, "", marksOf(device.facts - "Band"), device.facts["Band"].orEmpty())
+    return Card(device.name, if (device.group == device.name) "" else device.group, marksOf(device.facts))
   }
 
   fun toggle(group: String) {

@@ -257,7 +257,8 @@ class Cells(override val group: String, private val signals: CellSignals) : Dete
     val cell = signals.cellAt(peak, capture.wave) ?: return null
     val hz = capture.hz + peak.offset
     val power = spectrumOf(capture.wave, 256).powerAt(peak.offset.toDouble(), 900_000.0)
-    return Sighting("$hz $cell", "Cell $cell", megahertz(hz), capture.level(power), mapOf("Band" to bandName(group, bandAt(hz))))
+    return Sighting("$hz $cell", "Cell $cell", capture.level(power),
+      mapOf("Frequency" to megahertz(hz), "Band" to bandName(group, bandAt(hz))))
   }
 
   private fun spectrumFor(wave: Wave): Wave {
@@ -340,8 +341,8 @@ class Masts2G(group: String, channels: List<Channel>) : ChannelDetector(group, c
     val tones = findTones(wave)
     if (tones.none { one -> tones.any { isRepeat(it.start - one.start + 60) } }) return null
     val use = if (channel.hz < 925_000_000) "Railway (GSM-R)" else "Public network"
-    return Sighting(channel.name, channel.name, megahertz(channel.hz), capture.level(loudestPower(wave)),
-      mapOf("Use" to use) + tones.firstNotNullOfOrNull { colourCodes(wave, it) }.orEmpty())
+    return Sighting(channel.name, channel.name, capture.level(loudestPower(wave)),
+      mapOf("Frequency" to megahertz(channel.hz), "Use" to use) + tones.firstNotNullOfOrNull { colourCodes(wave, it) }.orEmpty())
   }
 
   private fun isRepeat(apart: Int) = apart / GSM_FRAME in 10..11 && apart % GSM_FRAME < 120
@@ -407,8 +408,7 @@ class Tetra(group: String, channels: List<Channel>) : ChannelDetector(group, cha
     val turns = turnsOf(wave, TETRA_SYMBOL)  // TETRA keeps its bits in how far the signal turns over each symbol
     val announcement = findAnnouncement(turns)
     if (announcement == null && SLOT_TRAINING.sumOf { matches(turns, it).size } < TETRA_SLOTS) return null
-    val network = announcement?.let { "Network ${it["Country code"]}-${it["Network code"]}" } ?: "Unknown network"
-    return Sighting(channel.name, channel.name, network, capture.level(loudestPower(wave)), announcement.orEmpty())
+    return Sighting(channel.name, channel.name, capture.level(loudestPower(wave)), announcement.orEmpty())
   }
 
   // Being off frequency adds the same drift to every turn, so it does not spoil the match and can be read from it.
@@ -446,8 +446,7 @@ class Tetra(group: String, channels: List<Channel>) : ChannelDetector(group, cha
       blockAt(turns, match, away, 108, 101, scrambling)?.takeIf { numberFrom(it, 0, 4) == 8 }
     }
     return mapOf(
-      "Country code" to "$country",
-      "Network code" to "$code",
+      "Network" to "$country-$code",
       "Colour code" to "$colour",
       "Location area" to offer?.let { "${numberFrom(it, 82, 14)}" },
       "Encryption" to offer?.let { if (it[122] == 1) "Offered by the network" else "None" })

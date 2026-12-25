@@ -18,11 +18,11 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
 | PMR446 | 446 | channel and privacy tone, or for DMR who calls whom, colour code, and whether the call is encrypted |
 | Business radio | 450 – 470 | the same, for shops, taxis and building sites |
 | Pagers | 169.4 – 169.8, 448 – 470 | P2000 and other networks: the numbers called, and whether anyone can read along |
-| Wireless microphones | 470 – 694, 823 – 832, 863 – 865 | analogue or digital, pilot tone |
+| Microphones | 470 – 694, 823 – 832, 863 – 865 | analogue or digital, pilot tone |
 | LoRa | 433, 868 | LoRaWAN, Meshtastic or private, spreading factor |
 | Smart meters | 868.95 | what it measures, maker, number, and whether anyone can read along |
 | Building controls | 868 | Z-Wave, EnOcean, KNX, io-homecontrol (Somfy, Velux) and Evohome: who talks to whom, what they say, and whether it is encrypted |
-| Remotes and sensors | 433, 868 | weather, tyre pressure, alarm sensors, and which remotes always send the same code |
+| Remotes & sensors | 433, 868 | weather, tyre pressure, alarm sensors, and which remotes always send the same code |
 | Jammers | 433, 868, 1575 | something that drowns out GPS, or alarm sensors and remotes |
 | FM radio | 87.5 – 108 | station name, programme type, stereo |
 | 5G, 4G and 3G masts | 758 – 821, 925 – 960 | cell number, band |
@@ -41,7 +41,8 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
   find Wi-Fi networks Android also calls out to them, from a random address, and a badge only answers once the phone powers it and asks.
 * It can't go online, because it does not have the internet permission. It logs nothing and writes nothing to disk. The only libraries
   in it are Google's Compose and Material 3, for the screen, and what those need.
-* Only the tab on the screen listens. The dongle stays with what you open, so the signal graph is quick enough to walk towards a device.
+* Only the tab on the screen listens. The dongle stays with the group you pick or the device you open, so the signal graph is quick
+  enough to walk towards a device.
 * Encrypted traffic is never decrypted, and what pager messages say is not shown.
 * Red is open or broken, amber is weak, green is strong, and blue is a Wi-Fi network with company logins. WPS is orange.
 * "Vulnerable unless patched" is a match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test.
@@ -65,31 +66,31 @@ mast is right on a Pixel from the 6 on, while other phones may show half of it.
 
 | In `src/main/kotlin` | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 255 |
-| `Glance.kt` | what goes on a card, and in which colour | 50 |
-| `Source.kt` | what the tabs share | 131 |
+| `Screen.kt` | everything you see | 291 |
+| `Glance.kt` | what goes on a card, and in which colour | 49 |
+| `Source.kt` | what the tabs share | 129 |
 | `DongleSource.kt` | the dongle, over USB | 171 |
-| `CellularSource.kt` | the phone's own modem, next to the dongle | 92 |
-| `WifiSource.kt` | Wi-Fi | 122 |
-| `BluetoothSource.kt` | Bluetooth | 88 |
+| `CellularSource.kt` | the phone's own modem, next to the dongle | 93 |
+| `WifiSource.kt` | Wi-Fi | 115 |
+| `BluetoothSource.kt` | Bluetooth | 89 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
 | `NfcSource.kt` | NFC | 70 |
-| `Badges.kt` | what a badge tells a reader | 85 |
-| `Devices.kt` | what was heard lately | 57 |
+| `Badges.kt` | what a badge tells a reader | 84 |
+| `Devices.kt` | what was heard lately | 56 |
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
 | `Scanner.kt` | where to listen, for what, and going round | 168 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 379 |
-| `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 216 |
+| `Voice.kt` | walkie-talkies, airband, wireless microphones and sound | 218 |
 | `Dmr.kt` | digital walkie-talkies | 74 |
-| `Pagers.kt` | pager networks | 91 |
+| `Pagers.kt` | pager networks | 92 |
 | `Broadcast.kt` | FM radio | 85 |
-| `Traffic.kt` | aircraft and ships | 164 |
-| `ShortRange.kt` | smart meters, building controls and LoRa | 313 |
-| `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 194 |
-| `Formats.kt` | what those bits mean, per kind of remote or sensor | 221 |
-| `Jammers.kt` | GPS and alarm jammers | 35 |
-| `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 490 |
-| **Total** | | **4,156** |
+| `Traffic.kt` | aircraft and ships | 163 |
+| `ShortRange.kt` | smart meters, building controls and LoRa | 317 |
+| `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 195 |
+| `Formats.kt` | what those bits mean, per kind of remote or sensor | 224 |
+| `Jammers.kt` | GPS and alarm jammers | 36 |
+| `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 489 |
+| **Total** | | **4,192** |
 
 Build it with Gradle: `gradle testDebugUnitTest assembleRelease`.
 

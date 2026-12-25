@@ -43,11 +43,10 @@ fun badgeFrom(standard: String, number: String, kind: Int, history: String, ask:
   }
   val isRandom = standard == TYPE_A && number.length == 8 && number.startsWith("08")
   val maker = if (standard == VICINITY) number.drop(2).take(2) else if (number.length > 8) number.take(2) else ""
-  val where = if (isRandom) "Randomized number" else "Number $number"
-  return Sighting(if (isRandom) badge.name else number, badge.name, where, 0, mapOf(
+  return Sighting(if (isRandom) badge.name else number, badge.name, 0, mapOf(
     "Can be copied" to badge.copying,
     "Encryption" to badge.encryption,
-    "Number" to if (isRandom) "Randomized continually" else if (standard == TYPE_B) null else "Permanent",
+    "Number" to if (isRandom) "Randomized continually" else number,
     "Chip maker" to CHIP_MAKERS[maker],
     "Radio standard" to standard))
 }

@@ -15,14 +15,15 @@ class TrafficTest {
   fun readsTheFlight() {
     val found = aircraft("8D4840D6202CC371C32CE0576098")
     assertEquals("KLM1023", found.name)
-    assertEquals("ICAO 4840D6", found.where)
+    assertEquals("4840D6", found.facts["ICAO address"])
     assertEquals(-20.0, found.level.toDouble(), 1.0)
   }
 
   @Test
   fun readsAltitudeAndSpeed() {
     assertEquals("38000 ft (11582 m)", aircraft("8D40621D58C382D690C8AC2863A7").facts["Altitude"])
-    assertEquals(mapOf("Speed" to "159 kt (295 km/h)", "Heading" to "183°", "Climb" to "-832 ft/min"), aircraft("8D485020994409940838175B284F").facts)
+    assertEquals(mapOf("Speed" to "159 kt (295 km/h)", "Heading" to "183°", "Climb" to "-832 ft/min", "ICAO address" to "485020"),
+      aircraft("8D485020994409940838175B284F").facts)
   }
 
   private fun ship(sentence: String): Wave {
@@ -48,7 +49,7 @@ class TrafficTest {
   fun readsShips() {
     val moving = hear("15M67FC000G?ufbE`FepT@3n00Sa", 0.1)
     assertEquals("366053209", moving.key)
-    assertEquals(mapOf("Status" to "Restricted", "Speed" to "0.0 kt", "Course" to "219°", "Frequency" to "161.975 MHz"), moving.facts)
+    assertEquals(mapOf("Status" to "Restricted", "Speed" to "0.0 kt", "Course" to "219°", "MMSI" to "366053209"), moving.facts)
     val named = hear("55?MbV02;H;s<HtKR20EHE:0@T4@Dn2222222216L961O5Gf0NSQEp6ClRp888888888880", 0.1)
     assertEquals("EVER DIADEM", named.name)
     assertEquals("Cargo", named.facts["Type"])

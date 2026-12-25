@@ -27,7 +27,7 @@ const val WPS = 0x0050f204
 val WPS_FIELDS = mapOf(0x1021 to "Maker", 0x1023 to "Model")
 
 // Access points, grouped by network.
-class WifiSource(context: Context, private val makers: Makers) : Source(context, "Wi-Fi", R.drawable.wifi, "dBm", LOCATION) {
+class WifiSource(context: Context, private val makers: Makers) : Source(context, "Wi-Fi", R.drawable.wifi, "dBm", LOCATION, "APs") {
   private val wifi = context.getSystemService(WifiManager::class.java)
   private var scannedAt = -THROTTLED_MILLIS
   private var heardUpTo = 0L
@@ -46,15 +46,9 @@ class WifiSource(context: Context, private val makers: Makers) : Source(context,
 
   override fun switchPlace() = Settings.Panel.ACTION_WIFI
 
-  // There are so many of these that they stay calm: a network only has the picture, and each access point below it only its band.
-  override fun cardOf(group: String, devices: List<Device>): Card {
-    return Card(group, super.cardOf(group, devices).marks + Mark("${devices.size} APs"), tone = Tone.PLAIN)
-  }
-
+  // An access point goes by the name of its network, unless that is right above it.
   override fun cardOf(device: Device, isAlone: Boolean): Card {
-    if (isAlone) return Card(device.group, marksOf(device.facts - "Standard"), device.where, tone = Tone.PLAIN)
-    val card = super.cardOf(device, false)
-    return Card(card.title, card.marks, number = card.note.substringBefore(' '), note = "GHz", tone = Tone.PLAIN)
+    return if (isAlone) Card(device.group, "", marksOf(device.facts)) else super.cardOf(device, false)
   }
 
   private fun hear(result: ScanResult) {
@@ -63,8 +57,7 @@ class WifiSource(context: Context, private val makers: Makers) : Source(context,
     }.fold(emptyMap<String, String?>()) { all, facts -> all + facts }
     val network = readable(result.wifiSsid?.bytes?.decodeToString()).ifEmpty { "Hidden network" }
     val maker = readable(beacon["Maker"]).ifEmpty { makers.of(result.BSSID) }
-    val name = readable(beacon["AP name"]).ifEmpty { network }
-    devices.hear(network, Sighting(result.BSSID, name, maker.orEmpty(), result.level, mapOf(
+    devices.hear(network, Sighting(result.BSSID, beacon["AP name"].orEmpty(), result.level, mapOf(
       "BSSID" to result.BSSID,
       "Maker" to maker,
       "Security" to securityOf(result),

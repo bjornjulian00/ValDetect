@@ -68,7 +68,7 @@ class TwoWay(group: String, channels: List<Channel>) : ChannelDetector(group, ch
     val level = capture.level(loudestPower(narrow))
     // A channel can have two kinds of users, so each kind gets its own card.
     fun sighting(type: String, facts: Map<String, String> = emptyMap(), station: Station? = null) =
-      Sighting("${channel.name} $type", channel.name, megahertz(channel.hz), level, mapOf("Type" to type) + facts, station)
+      Sighting("${channel.name} $type", channel.name, level, mapOf("Type" to type, "Frequency" to megahertz(channel.hz)) + facts, station)
 
     val dmr = dmrFrom(sound)
     if (dmr.isNotEmpty()) return sighting("DMR", dmr)
@@ -107,7 +107,8 @@ class Airband(group: String, channels: List<Channel>) : ChannelDetector(group, c
     if (carrierShare(wide, AIRBAND_WIDTH) < AM_CARRIER) return null
     val wave = smooth(wide, lowPass(AIRBAND_WIDTH / 2, wide.rate, 129))
     if (swingOf(wave) < AM_SOUND) return null
-    return Sighting(channel.name, channel.name, "AM voice", capture.level(loudestPower(wave)), station = Station(channel.hz, Sound.AM))
+    return Sighting(channel.name, channel.name, capture.level(loudestPower(wave)), mapOf("Modulation" to "AM"),
+      Station(channel.hz, Sound.AM))
   }
 }
 
@@ -144,8 +145,9 @@ class Microphones(override val group: String) : Detector {
     val isAnalogue = pilot != null || isStereo || isSpoken
     if (!isAnalogue && hz > TELEVISION_END) return null  // Up there it can be anything
     val name = if (isStereo) "Wireless headphones" else "Wireless microphone"
-    return Sighting("$hz", name, megahertz(hz), capture.level(loudestPower(wave)), mapOf(
+    return Sighting("$hz", name, capture.level(loudestPower(wave)), mapOf(
       "Type" to if (isAnalogue) "Analogue FM" else "Digital",
+      "Frequency" to megahertz(hz),
       "Pilot tone" to pilot?.let { "${(it / 1000.0).roundToInt()} kHz" },
       "Encryption" to if (isAnalogue) "None" else null), if (isAnalogue) Station(hz, Sound.MICROPHONE) else null)
   }

@@ -30,10 +30,10 @@ class Broadcast(group: String, channels: List<Channel>) : ChannelDetector(group,
     val groups = messagesIn(bits.size - RDS_GROUP + 1, RDS_GROUP) { start ->
       bits.copyOfRange(start, start + RDS_GROUP).takeIf { isGroup(it) }
     }
-    val facts = mapOf("Sound" to if (isStereo) "Stereo" else "Mono") + groups.flatMap { readGroup(it, channel.hz) }
+    val facts = mapOf("Frequency" to channel.name, "Sound" to if (isStereo) "Stereo" else "Mono") +
+      groups.flatMap { readGroup(it, channel.hz) }
     val name = names[channel.hz]?.takeIf { null !in it }?.joinToString("")?.trim()
-    return Sighting(channel.name, name?.ifEmpty { null } ?: channel.name, channel.name, capture.level(loudestPower(wave)), facts,
-      Station(channel.hz, Sound.WIDE_FM))
+    return Sighting(channel.name, name.orEmpty(), capture.level(loudestPower(wave)), facts, Station(channel.hz, Sound.WIDE_FM))
   }
 
   private fun rdsBits(sound: FloatArray): IntArray {

@@ -86,7 +86,7 @@ class Meters(override val group: String) : Detector {
     val code = message[2] + 256 * message[3]
     val maker = listOf(code shr 10, code shr 5, code).map { 'A' - 1 + (it and 31) }.joinToString("")
     val serial = hex(message.subList(4, 8).reversed())
-    return Sighting(maker + serial, METER_KINDS[message[9]] ?: "Meter", "$maker $serial", level, mapOf(
+    return Sighting(maker + serial, METER_KINDS[message[9]] ?: "Meter", level, mapOf(
       "Maker" to maker,
       "Serial number" to serial,
       "Version" to message[8].toString(),
@@ -140,10 +140,10 @@ class BuildingControls(override val group: String) : Detector {
     val (to, command) = message.drop(7 + checkBytes)
     val hasCommand = message[5] % 16 == 1 && length > 8 + 2 * checkBytes
     val encryption = mapOf(0x98 to "S0", 0x9f to "S2")[command] ?: "None"
-    return Sighting(home + message[4], "Z-Wave node ${message[4]}", "Home $home", start.level, mapOf(
+    return Sighting(home + message[4], "Z-Wave node ${message[4]}", start.level, mapOf(
+      "Home" to home,
       "Recipient" to if (to == 0xff) "Broadcast" else "Node $to",
-      "Encryption" to if (hasCommand) encryption else null,
-      "Frequency" to megahertz(start.hz)))
+      "Encryption" to if (hasCommand) encryption else null))
   }
 
   // Switches and sensors that live off light or the push of a finger (ISO/IEC 14543-3-10).
@@ -154,7 +154,8 @@ class BuildingControls(override val group: String) : Detector {
     if (!isWhole) return null
     val (kind, data) = bytes
     val number = hex(bytes.takeLast(6).take(4))
-    return Sighting(number, "EnOcean ${ENOCEAN_KINDS[kind] ?: "device"}", "Number $number", start.level, mapOf(
+    return Sighting(number, "EnOcean ${ENOCEAN_KINDS[kind] ?: "device"}", start.level, mapOf(
+      "Number" to number,
       "Button" to if (kind == 0xf6 && status == 0x30) ENOCEAN_BUTTONS.getOrNull(data shr 5) else null,
       "State" to if (kind != 0xd5) null else if (data % 2 == 1) "Closed" else "Open",
       "Encryption" to if (kind in 0x30..0x35) "AES" else "None"))
@@ -176,7 +177,8 @@ class BuildingControls(override val group: String) : Detector {
     fun address(at: Int) = "${second[at] shr 4}.${second[at] % 16}.${second[at + 1]}"
     val isToGroup = second[5] >= 0x80
     val number = hex(first.subList(4, 10))
-    return Sighting(number + address(1), "KNX device", "Address ${address(1)}", start.level, mapOf(
+    return Sighting(number + address(1), "KNX device", start.level, mapOf(
+      "Address" to address(1),
       "Recipient" to if (isToGroup) "Group ${second[3] shr 3}/${second[3] % 8}/${second[4]}" else "Address ${address(3)}",
       (if (second[5] % 2 == 1) "Domain" else "Serial number") to number,
       "Battery" to if (first[3] and 2 == 0) "Low" else "Good",
@@ -195,7 +197,8 @@ class BuildingControls(override val group: String) : Detector {
     val command = rest[0] * 256 + rest[1]
     val rooms = rest.drop(3).chunked(3).filter { it.size == 3 }.map { signed(it[1] * 256 + it[2], 16) / 100.0 }
     val degrees = rooms.filter { it in -50.0..100.0 }.joinToString { "%.1f °C".format(Locale.ROOT, it) }
-    return Sighting(number, "Evohome ${EVOHOME_KINDS[kind] ?: "device"}", number, start.level, mapOf(
+    return Sighting(number, "Evohome ${EVOHOME_KINDS[kind] ?: "device"}", start.level, mapOf(
+      "Number" to number,
       "Temperature" to if (command == 0x30c9) degrees else null,
       "Set to" to if (command == 0x2309) degrees else null,
       "Window" to if (command != 0x12b0 || rest.size < 5) null else if (rest[4] == 0) "Closed" else "Open",
@@ -210,12 +213,12 @@ class BuildingControls(override val group: String) : Detector {
     val isOneWay = first and 0x20 != 0
     val position = if (isOneWay && bytes[8] == 0 && bytes.size > 14) bytes[11] * 256 + bytes[12] else null
     val number = hex(bytes.subList(5, 8))
-    return Sighting(number, if (isOneWay) "io-homecontrol remote" else "io-homecontrol device", "Number $number", start.level, mapOf(
+    return Sighting(number, if (isOneWay) "io-homecontrol remote" else "io-homecontrol device", start.level, mapOf(
+      "Number" to number,
       "Recipient" to hex(bytes.subList(2, 5)),
       "Command" to if (position == 0xd200) "Stop" else position?.takeIf { it <= 0xc800 }?.let { "Move to ${it / 512}%" },
       "Encryption" to if (isOneWay) "None, but signed" else null,
-      "Made by" to "Somfy, Velux and others",
-      "Frequency" to megahertz(start.hz)))
+      "Made by" to "Somfy, Velux and others"))
   }
 }
 
@@ -240,7 +243,8 @@ class Lora(override val group: String, private val channels: List<LoraChannel>) 
   private fun sightingOn(widths: List<LoraChannel>, capture: Capture): Sighting? {
     val best = widths.flatMap { startsOn(it, capture) }.maxByOrNull { it.purity * it.channel.width } ?: return null
     val hz = best.channel.hz
-    return Sighting("$hz ${best.factor} ${best.sync}", LORA_NETWORKS[best.sync] ?: "LoRa", megahertz(hz), capture.level(best.power), mapOf(
+    return Sighting("$hz ${best.factor} ${best.sync}", LORA_NETWORKS[best.sync] ?: "LoRa", capture.level(best.power), mapOf(
+      "Frequency" to megahertz(hz),
       "Spreading factor" to "SF${best.factor}",
       "Bandwidth" to "${best.channel.width / 1000} kHz",
       "Sync word" to "0x%02X".format(best.sync)))

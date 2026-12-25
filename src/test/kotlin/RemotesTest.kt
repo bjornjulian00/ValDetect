@@ -25,9 +25,10 @@ class RemotesTest {
 
   @Test
   fun readsTyreSensors() {
-    fun check(cars: String, where: String, number: String, steps: String, micros: Int = 52) {
+    fun check(cars: String, reading: String, number: String, steps: String, micros: Int = 52) {
       val found = heard(steps, micros, false)
-      assertEquals(listOf("Tyre sensor", cars, where, number), listOf(found.name, found.facts["Fits"], found.where, found.facts["Number"]))
+      assertEquals("Tyre sensor", found.name)
+      assertEquals("$cars, $number, $reading", listOf("Fits", "Number", "Pressure", "Temperature").joinToString { found.facts[it].orEmpty() })
     }
     val even = "01".repeat(15) + "10"
     val twos = "0011".repeat(7) + "01"
@@ -48,9 +49,9 @@ class RemotesTest {
 
   @Test
   fun readsTheWeather() {
-    fun check(kind: String, where: String, steps: String, micros: Int, isSwitching: Boolean = false) {
+    fun check(kind: String, reading: String, steps: String, micros: Int, isSwitching: Boolean = false) {
       val found = heard(steps, micros, isSwitching)
-      assertEquals(listOf(kind, where), listOf(found.name, found.where))
+      assertEquals(listOf(kind, reading), listOf(found.name, listOf("Temperature", "Humidity").mapNotNull { found.facts[it] }.joinToString()))
     }
     val start = "10".repeat(12) + bits("2dd4")
     check("Weather station", "11.8 °C, 78%", start + bits("24bf0ae2064e0802004a00010000008f07") + "001", 58)
@@ -70,18 +71,18 @@ class RemotesTest {
 
   @Test
   fun readsRemotesAndAlarmSensors() {
-    fun check(kind: String, where: String, steps: String, micros: Int) {
+    fun check(kind: String, number: String, steps: String, micros: Int, state: String? = null) {
       val found = heard(steps, micros, true)
-      assertEquals(listOf(kind, where), listOf(found.name, found.where))
+      assertEquals(listOf(kind, number, state), listOf(found.name, found.facts["Number"], found.facts["State"]))
     }
     val rolling = "10100111000101101001110001011010" + "0010001111001101010001011000" + "010001"
-    check("Fixed-code remote", "Code A3C53", written("1010001111000101001101000", "1000", "1110") + "0".repeat(31), 350)
-    check("Gate remote", "Code B38", "1" + written("101100111000", "011", "001") + "0".repeat(36), 320)
-    check("Hörmann gate remote", "Code CA694D53", "1".repeat(16) + "0" + written(bits("ca694d53"), "110", "100") + "000", 333)
-    check("Rolling-code remote", "Remote 1A2B3C4", "10".repeat(11) + "1" + "0".repeat(10) + written(rolling, "110", "100") + "0".repeat(39), 400)
-    check("KlikAanKlikUit remote", "Code 2CE3C2A", "1" + "0".repeat(10) + written("10110011100011110000101010010010", "10100000", "10000010") + "1" + "0".repeat(36), 275)
-    check("Visonic alarm sensor", "Sensor 6F4770, triggered", written("1" + bits("6f4770cc") + "1101", "110", "100") + "0".repeat(8), 400)
-    check("Risco alarm sensor", "Sensor 0174FE, quiet", "01".repeat(17) + "1010" + differential(bits("ff6001e19cb60174fe280c60600050be"), '0'), 175)
+    check("Fixed-code remote", "A3C53", written("1010001111000101001101000", "1000", "1110") + "0".repeat(31), 350)
+    check("Gate remote", "B38", "1" + written("101100111000", "011", "001") + "0".repeat(36), 320)
+    check("Hörmann gate remote", "CA694D53", "1".repeat(16) + "0" + written(bits("ca694d53"), "110", "100") + "000", 333)
+    check("Rolling-code remote", "1A2B3C4", "10".repeat(11) + "1" + "0".repeat(10) + written(rolling, "110", "100") + "0".repeat(39), 400)
+    check("KlikAanKlikUit remote", "2CE3C2A", "1" + "0".repeat(10) + written("10110011100011110000101010010010", "10100000", "10000010") + "1" + "0".repeat(36), 275)
+    check("Visonic alarm sensor", "6F4770", written("1" + bits("6f4770cc") + "1101", "110", "100") + "0".repeat(8), 400, "Triggered")
+    check("Risco alarm sensor", "0174FE", "01".repeat(17) + "1010" + differential(bits("ff6001e19cb60174fe280c60600050be"), '0'), 175, "Quiet")
   }
 
   @Test
@@ -89,8 +90,8 @@ class RemotesTest {
     val random = randomBits(300, 8).joinToString("")
     val switching = heard(written(random.take(30), "1000", "1110") + "0".repeat(300), 400, true)
     assertEquals(listOf("Remote or sensor", "433.92 MHz", "400 µs", "3 in a row"),
-      listOf(switching.name, switching.where, switching.facts["Shortest pulse"], switching.facts["Bursts"]))
+      listOf(switching.name, switching.facts["Frequency"], switching.facts["Shortest pulse"], switching.facts["Bursts"]))
     val shifting = heard(random, 100, false)
-    assertEquals(listOf("Sensor", "433.92 MHz", "100 µs"), listOf(shifting.name, shifting.where, shifting.facts["Shortest pulse"]))
+    assertEquals(listOf("Sensor", "433.92 MHz", "100 µs"), listOf(shifting.name, shifting.facts["Frequency"], shifting.facts["Shortest pulse"]))
   }
 }

@@ -18,7 +18,7 @@ val BLUETOOTH_ICONS = mapOf(TRACKERS to R.drawable.place, GADGETS to R.drawable.
 // it lets an app ask to turn Bluetooth on. And it sends nothing at all unless told to scan actively. Then it asks each device
 // for the rest of what it has to say, which is often its name.
 class BluetoothSource(context: Context, private val makers: Makers) :
-  Source(context, "Bluetooth", R.drawable.bluetooth, "dBm", LOCATION + BLUETOOTH_SCAN + BLUETOOTH_CONNECT, BLUETOOTH_ICONS) {
+  Source(context, "Bluetooth", R.drawable.bluetooth, "dBm", LOCATION + BLUETOOTH_SCAN + BLUETOOTH_CONNECT, icons = BLUETOOTH_ICONS) {
   private val adapter = context.getSystemService(BluetoothManager::class.java).adapter
   private val heard = ConcurrentLinkedQueue<ScanResult>()
   private val adverts = Recent<String, Advert>(DEVICES_KEPT)
@@ -79,10 +79,11 @@ class BluetoothSource(context: Context, private val makers: Makers) :
     val advert = adverts.getOrPut(address) { Advert() }.add(result.scanRecord?.bytes ?: return)
     val found = identify(advert)
     val isPermanent = result.device.addressType == BluetoothDevice.ADDRESS_TYPE_PUBLIC
-    devices.hear(found.group, Sighting(address, advert.name.ifEmpty { found.name }, address, result.rssi, found.facts + mapOf(
+    devices.hear(found.group, Sighting(address, advert.name.ifEmpty { found.name }, result.rssi, found.facts + mapOf(
       "Type" to if (advert.name == "") null else found.name,
       "Maker" to (found.facts["Maker"] ?: if (isPermanent) makers.of(address) else null),
-      "Address" to if (isPermanent) "Permanent" else if (address[0] in "CDEF") "Randomized static" else "Randomized continually",
+      "Address" to address,
+      "Address type" to if (isPermanent) "Permanent" else if (address[0] in "CDEF") "Randomized static" else "Randomized continually",
       "Connectable" to if (result.isConnectable) "Yes" else "No")))
   }
 }

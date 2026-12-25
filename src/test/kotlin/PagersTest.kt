@@ -18,16 +18,17 @@ class PagersTest {
     air.add(wave, hz, -35.0, 0.1)
     val capture = air.capture()
     val found = SDR.stops.first { it.hz == stop }.detectors.flatMap { it.detect(capture) }.single()
-    return listOf(found.name, found.where, found.facts)
+    return listOf(found.name, found.facts)
   }
 
   @Test
   fun tellsWhoIsCalledAndWhetherItIsSecret() {
-    assertEquals(listOf("P2000", "169.65 MHz", mapOf("Protocol" to "FLEX, 1600 bit/s", "Called" to "0120901", "Encryption" to "None")),
+    assertEquals(listOf("P2000", mapOf("Protocol" to "FLEX, 1600 bit/s", "Frequency" to "169.65 MHz", "Called" to "0120901", "Encryption" to "None")),
       factsAt(169_650_000, sent(flex, 1_600), 169_600_000))
-    assertEquals(listOf("Pager network", "466.075 MHz", mapOf("Protocol" to "POCSAG, 1200 bit/s", "Called" to "1234560, 0133703", "Encryption" to "None")),
+    assertEquals(listOf("Pager network", mapOf("Protocol" to "POCSAG, 1200 bit/s", "Frequency" to "466.075 MHz", "Called" to "1234560, 0133703", "Encryption" to "None")),
       factsAt(466_075_000, sent("aa".repeat(20) + text, 1_200), 467_000_000))
     val withoutText = text.take(16) + "7a89c197".repeat(3)
-    assertEquals(mapOf("Protocol" to "POCSAG, 2400 bit/s", "Called" to "1234560"), factsAt(169_625_000, sent(withoutText, 2_400), 169_600_000)[2])
+    assertEquals(mapOf("Protocol" to "POCSAG, 2400 bit/s", "Frequency" to "169.625 MHz", "Called" to "1234560"),
+      factsAt(169_625_000, sent(withoutText, 2_400), 169_600_000)[1])
   }
 }

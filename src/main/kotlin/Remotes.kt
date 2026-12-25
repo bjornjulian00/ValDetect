@@ -23,7 +23,7 @@ private fun Burst.isBeside(other: Burst) = overlaps(other) && abs(hz - other.hz)
 private data class Shape(val hz: Int, val isSwitching: Boolean, val micros: Int)
 
 private class Message(val signal: Signal, val format: Format, val found: Found) {
-  val key = "${format.name} ${found.key}"
+  val key = "${format.name} ${found.number}"
 }
 
 class Remotes(override val group: String, private val bands: List<IntRange>, private val leaveOut: List<IntRange>) : Detector {
@@ -70,12 +70,13 @@ class Remotes(override val group: String, private val bands: List<IntRange>, pri
 
   private fun sightingFrom(message: Message): Sighting {
     val facts = message.found.facts + mapOf("Frequency" to megahertz(message.signal.hz), "Modulation" to message.signal.modulation)
-    return Sighting(message.key, message.format.name, message.found.where, message.signal.level, facts)
+    return Sighting(message.key, message.format.name, message.signal.level, facts)
   }
 
   private fun sightingFrom(shape: Shape, signals: List<Signal>): Sighting {
     val first = signals.first()
-    return Sighting(shape.toString(), if (shape.isSwitching) "Remote or sensor" else "Sensor", megahertz(shape.hz), first.level, mapOf(
+    return Sighting(shape.toString(), if (shape.isSwitching) "Remote or sensor" else "Sensor", first.level, mapOf(
+      "Frequency" to megahertz(shape.hz),
       "Modulation" to first.modulation,
       "Shortest pulse" to "${shape.micros} µs",
       "Identified by" to "Signal shape only",

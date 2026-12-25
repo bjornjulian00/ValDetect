@@ -23,7 +23,7 @@ class ShortRangeTest {
   fun readsAWaterMeter() {
     val found = meterThatSends("7a31004005")
     assertEquals("Water meter", found.name)
-    assertEquals("BMT 18161270", found.where)
+    assertEquals("BMT 18161270", "${found.facts["Maker"]} ${found.facts["Serial number"]}")
     assertEquals(mapOf("Maker" to "BMT", "Serial number" to "18161270", "Version" to "19", "Encryption" to "AES"), found.facts)
   }
 
@@ -46,7 +46,7 @@ class ShortRangeTest {
     air.add(upsideDown, 869_850_000, -30.0, 0.05)
     val found = BuildingControls("Controls").detect(air.capture())
     assertEquals(listOf("Z-Wave node 5", "Z-Wave node 7"), found.map { it.name })
-    assertEquals(listOf("Home C0FFEE01", "Home C0FFEE01"), found.map { it.where })
+    assertEquals(listOf("C0FFEE01", "C0FFEE01"), found.map { it.facts["Home"] })
     assertEquals(listOf("Node 1", "Broadcast"), found.map { it.facts["Recipient"] })
     assertEquals(listOf("None", "None"), found.map { it.facts["Encryption"] })
   }
@@ -55,7 +55,7 @@ class ShortRangeTest {
     val air = Air(868_950_000, 2_000_000, 0.1)
     air.add(wave, hz + 5_000, -30.0, 0.04)
     val found = BuildingControls("Controls").detect(air.capture()).single()
-    assertEquals(expected, listOf(found.name, found.where) + found.facts.filterKeys { it !in listOf("Frequency", "Made by") }.map { "${it.key} ${it.value}" })
+    assertEquals(expected, listOf(found.name) + (found.facts - "Made by").map { "${it.key} ${it.value}" })
   }
 
   // rtl_433 reads the same from all of these, apart from the button.
@@ -70,7 +70,7 @@ class ShortRangeTest {
     val knx = "01".repeat(24) + "000111011010010110" + written(bits("1144ff0300c50102030420ee0011050a03e1008125d9"), "10", "01") + "0101"
     checkControl(listOf("KNX device", "Address 1.1.5", "Recipient Group 1/2/3", "Domain 00C501020304", "Battery Good", "Encryption None"),
       fsk(bitsOf(knx), 8, 60_000.0, 8 * 32_768.0))
-    checkControl(listOf("Evohome controller", "01:145038", "Temperature 20.5 °C, 19.1 °C", "Encryption None"),
+    checkControl(listOf("Evohome controller", "Number 01:145038", "Temperature 20.5 °C, 19.1 °C", "Encryption None"),
       wired("5555555555ff00335553a96aaa96a5966a56aa96a5966a56a5aa5a69aa96aaaaaa6aaaa6aaa9aa95956a5a653555"))
     checkControl(listOf("io-homecontrol remote", "Number DACDEA", "Recipient 00003F", "Command Move to 100%", "Encryption None, but signed"),
       wired("555555555555ff33f62000003fdacdea000161c80000000bbd8aa3a9732e1026d2"), 868_950_000)
@@ -100,7 +100,7 @@ class ShortRangeTest {
     val jammers = Jammers("Jammers")
     fun found(hz: Int, signal: Wave, seconds: Double) = Air(hz, 2_000_000, 0.3).let {
       it.add(signal.part(0, (signal.rate * seconds).toInt()), hz - 50_000, -20.0)
-      jammers.detect(it.capture()).map { jammer -> "${jammer.where}, ${jammer.facts["Covers"]}" }
+      jammers.detect(it.capture()).map { jammer -> "${jammer.facts["Frequency"]}, ${jammer.facts["Covers"]}" }
     }
     val whistle = transmitFm(DoubleArray(700_000), 2e6)
     val sweeping = transmitFm(DoubleArray(700_000) { (it % 40 - 20) * 50_000.0 }, 2e6)

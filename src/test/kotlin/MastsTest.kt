@@ -81,10 +81,10 @@ class MastsTest {
     air.add(cell(Nr, 1007, 3), 806_550_600, -30.0, 0.0013)
     val capture = air.capture()
     val old = Cells("4G", Lte).detect(capture)
-    assertEquals(setOf("Cell 301, 806 MHz", "Cell 77, 806 MHz"), old.map { "${it.name}, ${it.where}" }.toSet())
+    assertEquals(setOf("Cell 301, 806 MHz", "Cell 77, 806 MHz"), old.map { "${it.name}, ${it.facts["Frequency"]}" }.toSet())
     assertEquals("B20", old[0].facts["Band"])
     val new = Cells("5G", Nr).detect(capture).single()
-    assertEquals("Cell 1007, 806.55 MHz, n20", "${new.name}, ${new.where}, ${new.facts["Band"]}")
+    assertEquals("Cell 1007, 806.55 MHz, n20", "${new.name}, ${new.facts["Frequency"]}, ${new.facts["Band"]}")
   }
 
   // A pilot, the signal at the start of each slot, and much more that means nothing here.
@@ -104,7 +104,7 @@ class MastsTest {
     air.add(cell3G(123), 957_400_600, -30.0, 0.0013)
     val found = Cells("3G", Umts).detect(air.capture()).single()
     assertEquals("Cell 123", found.name)
-    assertEquals("957.4 MHz", found.where)
+    assertEquals("957.4 MHz", found.facts["Frequency"])
     assertEquals("B8", found.facts["Band"])
     assertEquals(0, Cells("4G", Lte).detect(air.capture()).size)
     assertEquals(0, Cells("3G", Umts).detect(Air(957_700_000, CELL_RATE, 0.042).capture()).size)
@@ -180,8 +180,7 @@ class MastsTest {
   fun readsWhichNetworkItIs() {
     val found = tetraFrom(slot(2), sync(), slot(3))
     assertEquals("393.1125 MHz", found.name)
-    assertEquals("Network 202-1234", found.where)
-    assertEquals(mapOf("Country code" to "202", "Network code" to "1234", "Colour code" to "17"), found.facts)
+    assertEquals(mapOf("Network" to "202-1234", "Colour code" to "17"), found.facts)
   }
 
   @Test

@@ -13,7 +13,7 @@ const val QUIETLY = FLAG_READER_NO_PLATFORM_SOUNDS or FLAG_READER_SKIP_NDEF_CHEC
 
 // Tells what kind of badge is held against the phone. This one can't just listen: a badge has no power until the phone gives it some,
 // and no name until it is asked.
-class NfcSource(context: Context) : Source(context, "NFC", R.drawable.contactless, "", emptyList()) {
+class NfcSource(context: Context) : Source(context, "NFC", R.drawable.contactless, "", emptyList(), "badges") {
   private val adapter: NfcAdapter? = NfcAdapter.getDefaultAdapter(context)
   private var reader: Activity? = null
 

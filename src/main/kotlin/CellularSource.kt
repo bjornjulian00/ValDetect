@@ -15,7 +15,7 @@ const val STEP_METRES = 78        // How much further away a mast is for each st
 
 // Masts, by the phone's own modem and by the dongle. Android tells an app nothing about networks that the phone has no SIM card for,
 // so the dongle looks for those. What both of them hear is shown once, the way the modem tells it.
-class CellularSource(context: Context) : DongleSource(context, "Cellular", R.drawable.tower, CELLULAR) {
+class CellularSource(context: Context) : DongleSource(context, "Cellular", R.drawable.tower, CELLULAR, "masts") {
   private val modem = ModemSource(context)
   override val withoutDongle = "Connect the dongle for other networks"
   override val notes get() = modem.notes + super.notes
@@ -79,10 +79,11 @@ class ModemSource(context: Context) : Source(context, "Cellular", R.drawable.tow
     val steps = (cell as? CellInfoLte)?.cellSignalStrength?.timingAdvance ?: UNAVAILABLE
     val name = if (number == UNAVAILABLE) "Unknown cell" else if (group == "2G") "Channel $number" else "Cell $number"
     val key = if (group == "2G") name else "$hz $number"  // As the dongle does it
-    val where = listOf(cell.cellIdentity.operatorAlphaLong, hz?.let(::megahertz)).filterNot { it.isNullOrEmpty() }.joinToString()
-    devices.hear(group, Sighting(key, name, where, level, mapOf(
+    devices.hear(group, Sighting(key, name, level, mapOf(
       "This phone" to if (cell.isRegistered) "Registered" else "Not registered",
+      "Operator" to cell.cellIdentity.operatorAlphaLong?.toString(),
       "Network" to network?.let { "$country-$it" },
+      "Frequency" to hz?.let(::megahertz),
       "Band" to bandName(group, band ?: hz?.let(::bandAt)),
       "Location area" to "$area".takeIf { area != UNAVAILABLE },
       "Cell identity" to "$id".takeIf { id != UNAVAILABLE_LONG && id != UNAVAILABLE.toLong() },
