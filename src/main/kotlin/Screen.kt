@@ -88,7 +88,8 @@ private fun DeviceList(source: Source, edges: PaddingValues) {
     }
   }
   val list = rememberLazyListState()
-  val found = source.heard().sortedBy { it.firstHeard }.sortedByDescending { it.best }.groupBy { it.group }
+  // Has to depend on the time in here, or it only looks once
+  val found = remember(now) { source.heard().sortedBy { it.firstHeard }.sortedByDescending { it.best }.groupBy { it.group } }
   val (heard, unheard) = source.order(found.keys).partition { it in found }
   val groups = heard.map { found.getValue(it) }
 
