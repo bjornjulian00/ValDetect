@@ -5,37 +5,70 @@ import kotlin.math.roundToInt
 
 // What Bluetooth Low Energy devices broadcast about themselves. Nothing here connects to them.
 
+const val HACKING = "Hacking tools"
 const val TRACKERS = "Trackers"
-const val GADGETS = "Glasses and Flippers"
+const val CAMERAS = "Cameras"
 const val DRONES = "Drones"
 const val AUDIO = "Audio"
-const val COMPUTERS = "Phones and computers"
+const val WEARABLES = "Wearables"
+const val APPLE = "Apple"
+const val ANDROID = "Android"
+const val WINDOWS = "Windows"
+const val PERIPHERALS = "Peripherals"
+const val HOME = "Smart home"
+const val VEHICLES = "Vehicles"
 const val BEACONS = "Beacons"
 const val OTHERS = "Other"
-val BLUETOOTH_GROUPS = listOf(TRACKERS, GADGETS, DRONES, AUDIO, COMPUTERS, BEACONS, OTHERS)
 
-const val PARTS_KEPT = 50
+// What a name can say about the kind of thing it belongs to.
+private val WORDS = listOf(
+  HACKING to "flipper|chameleon|proxmark",
+  CAMERAS to "gopro|insta360|camera|glasses|\\b(osmo|eos)",
+  AUDIO to "buds|airpods|earphone|headphone|headset|speaker|soundbar|soundcore|jabra|\\b(jbl|bose|wh-|wf-)",
+  WEARABLES to "watch|fitbit|forerunner|fenix|whoop|\\b(band|oura)\\b",
+  PERIPHERALS to "keyboard|mouse|printer|laserjet|officejet|deskjet|ecotank|controller|\\bmx ",
+  HOME to "webos|bravia|chromecast|lamp|bulb|govee|ledble|thermo|\\b(lock|nuki)|\\b(tv|hue)\\b",
+  VEHICLES to "tesla|scooter|e-?bike").map { (group, words) -> group to Regex(words, RegexOption.IGNORE_CASE) }
 
-const val MICROSOFT = 0x0006
-const val APPLE = 0x004c
+// Companies and services that mostly stand for one kind of thing, the most telling ones first, by their numbers in the official list:
+// bluetooth.com/specifications/assigned-numbers
+private val NUMBERS = mapOf(
+  HACKING to mapOf("Flipper Zero" to "3080", "Black Flipper Zero" to "3081", "White Flipper Zero" to "3082",
+    "Transparent Flipper Zero" to "3083"),
+  TRACKERS to mapOf("Tile tracker" to "067c feed feec", "Chipolo tracker" to "08c3 fe33", "Pebblebee tracker" to "fa25"),
+  CAMERAS to mapOf("GoPro" to "02f2 fea5 fea6", "Insta360" to "10d7 fc2d fc2e fc2f fc30", "Nikon" to "0399", "Fujifilm" to "04d8",
+    "Arlo" to "0c19", "Axon camera or Taser" to "034d fe6b fe6c fc81", "Meta smart glasses" to "0d53",
+    "Meta glasses or headset" to "01ab 058e fd5f", "Snap glasses" to "03c2 fe45", "Vuzix glasses" to "060c"),
+  DRONES to mapOf("DJI" to "08aa"),
+  AUDIO to mapOf("Bose" to "009e febe fe21 fdd2 fc8f", "JBL or Harman" to "0057 075a fddf fc39 fc69 fc7e", "Jabra" to "feff",
+    "Sennheiser" to "0494 fdce", "Sonos" to "05a7 fe07", "Marshall" to "065a fccd", "Bang & Olufsen" to "0103", "Beats" to "00cc",
+    "Shure" to "04ad fd04", "Skullcandy" to "07c9", "Plantronics" to "0055 fed5"),
+  WEARABLES to mapOf("Garmin" to "0087 fe1f", "Fitbit" to "fd62 fd63", "Polar" to "006b feee", "Suunto" to "009f", "Withings" to "03ff",
+    "Amazfit" to "0157 fee0", "Oura" to "02b2", "Wahoo" to "01fc", "Heart rate sensor" to "180d", "Running sensor" to "1814",
+    "Cycling sensor" to "1816 1818", "Fitness machine" to "1826"),
+  ANDROID to mapOf("Android device" to "fef3 fcf1", "Google" to "00e0 018e", "Motorola" to "fc7c", "OnePlus" to "072f", "Oppo" to "079a",
+    "Vivo" to "0837", "Honor" to "09c6 fcf7 fcf8"),
+  PERIPHERALS to mapOf("HP" to "0065 fe78", "Canon" to "01a9", "Epson" to "0040", "Brother" to "0755", "Lexmark" to "025d",
+    "Zebra" to "01f1 fe79", "Logitech" to "01da fe61", "Cisco" to "021b", "Poly" to "059e", "Yealink" to "0850", "Nintendo" to "0553",
+    "Valve" to "055d", "Razer" to "068e", "SteelSeries" to "0111", "Keyboard or mouse" to "1812"),
+  HOME to mapOf("Philips Hue" to "060f fe0f", "Philips" to "01dd", "Tuya" to "07d0 fd50", "SwitchBot" to "0969 fd3d", "Shelly" to "0ba9",
+    "BTHome sensor" to "fcd2", "Xiaomi sensor" to "fe95", "Amazon device" to "0171", "Google Nest" to "01b5 feaf",
+    "Roku" to "07a2", "LG" to "00c4 feb9", "Netatmo" to "0155", "Eve" to "00ce", "Aqara" to "0b27", "Wyze" to "0870 fd7b",
+    "Yale lock" to "0bde", "August lock" to "01d1 fe24", "Assa Abloy lock" to "012e", "Somfy" to "05c8", "Velux" to "06e7",
+    "Bosch" to "02a6 fde8", "Gardena" to "0426", "iRobot" to "0600", "Dyson" to "0a12", "Miele" to "0bc1", "Nespresso" to "0225",
+    "Oral-B toothbrush" to "00dc", "Ruuvi sensor" to "0499", "Environment sensor" to "181a", "Matter device" to "fff6"),
+  VEHICLES to mapOf("Tesla" to "022b fe96", "Volkswagen" to "011f fe30", "Audi" to "010e", "Porsche" to "0120", "Mercedes-Benz" to "017c",
+    "Volvo" to "fd57", "Ford" to "0723", "Toyota" to "0977", "Hyundai" to "0826", "Renault" to "07fc", "Peugeot or Citroën" to "0a88",
+    "Cowboy bike" to "05e8", "VanMoof bike" to "0a4f", "Ninebot scooter" to "0f1f"),
+  BEACONS to mapOf("Estimote" to "015d fe9a", "Kontakt.io" to "fe6a", "Radius Networks" to "0118", "Minew" to "0639"),
+  OTHERS to mapOf("Microsoft" to "0006", "Samsung" to "0075", "Sony" to "012d", "Huawei" to "027d", "Xiaomi" to "038f", "Lenovo" to "02c5",
+    "Dell" to "041e", "Nothing" to "0ccb", "Anker" to "0cc2")).flatMap { (group, names) ->
+  names.flatMap { (name, numbers) -> numbers.split(" ").map { it.toInt(16) to Identity(group, name) } }
+}.toMap()
 
-val BLUETOOTH_MAKERS = mapOf(
-  MICROSOFT to "Microsoft", APPLE to "Apple", 0x0057 to "Harman", 0x0065 to "HP", 0x006b to "Polar", 0x0075 to "Samsung",
-  0x0087 to "Garmin", 0x009e to "Bose", 0x009f to "Suunto", 0x00c4 to "LG", 0x00cc to "Beats", 0x00e0 to "Google",
-  0x0103 to "Bang & Olufsen", 0x011f to "Volkswagen", 0x012d to "Sony", 0x0157 to "Amazfit", 0x0171 to "Amazon",
-  0x018e to "Google", 0x01ab to "Meta", 0x01da to "Logitech", 0x01dd to "Philips", 0x022b to "Tesla", 0x027d to "Huawei",
-  0x02b2 to "Oura", 0x02c5 to "Lenovo", 0x038f to "Xiaomi", 0x03c2 to "Snap", 0x041e to "Dell", 0x0494 to "Sennheiser",
-  0x0499 to "Ruuvi", 0x0553 to "Nintendo", 0x055d to "Valve", 0x058e to "Meta", 0x05a7 to "Sonos", 0x060f to "Philips Hue",
-  0x065a to "Marshall", 0x067c to "Tile", 0x072f to "OnePlus", 0x075a to "Harman", 0x079a to "Oppo", 0x07d0 to "Tuya",
-  0x0837 to "Vivo", 0x08aa to "DJI", 0x08c3 to "Chipolo", 0x0cc2 to "Anker", 0x0ccb to "Nothing", 0x0d53 to "Luxottica",
-  0x0e29 to "Flipper Devices")
-val AUDIO_MAKERS = setOf("Harman", "Bose", "Beats", "Bang & Olufsen", "Sennheiser", "Sonos", "Marshall")
-val GLASSES = mapOf(0x0d53 to "Ray-Ban or Oakley smart glasses", 0x01ab to "Meta glasses or headset",
-  0x058e to "Meta glasses or headset", 0x03c2 to "Snap Spectacles")
-
-val SERVICES = mapOf(0x180d to "Heart rate", 0x180f to "Battery level", 0x1812 to "Keyboard, mouse or remote", 0x1814 to "Running sensor",
-  0x1816 to "Cycling sensor", 0x1818 to "Power meter", 0x181a to "Environment sensor", 0x1826 to "Fitness machine",
-  0xfe59 to "Firmware updates")
+const val MICROSOFT_ID = 0x0006
+const val APPLE_ID = 0x004c
+const val SONY_ID = 0x012d
 
 const val SAMSUNG_TAG = 0xfd5a
 const val SAMSUNG_OFFLINE = 0xfd69
@@ -43,21 +76,24 @@ const val ANY_TRACKER = 0xfcb2  // The format Apple and Google agreed on, so pho
 const val EDDYSTONE = 0xfeaa    // Google's beacons, and later its Find Hub trackers
 const val FAST_PAIR = 0xfe2c
 const val REMOTE_ID = 0xfffa
-val FLIPPER_COLOURS = mapOf(0x3080 to "Unknown", 0x3081 to "Black", 0x3082 to "White", 0x3083 to "Transparent")
-val ANDROID = listOf(0xfef3, 0xfcf1)
-val NETWORKS = listOf("Unknown", "Apple Find My", "Google Find Hub", "Samsung", "Amazon")
-val TRACKER_BRANDS = mapOf(0xfeed to "Tile", 0xfe33 to "Chipolo", 0xfa25 to "Pebblebee")
+val NETWORKS = listOf("Unknown", "Find My", "Find Hub", "Samsung", "Amazon")
 
 val BATTERY_WORDS = listOf("Full", "Medium", "Low", "Critical")
 
 val AIRPODS = mapOf("0220" to "AirPods", "0F20" to "AirPods 2", "1320" to "AirPods 3", "1920" to "AirPods 4",
   "1B20" to "AirPods 4 ANC", "0E20" to "AirPods Pro", "1420" to "AirPods Pro 2", "2420" to "AirPods Pro 2",
   "2720" to "AirPods Pro 3", "0A20" to "AirPods Max", "1F20" to "AirPods Max", "0320" to "Powerbeats3",
-  "0520" to "BeatsX", "0620" to "Beats Solo3", "0920" to "Beats Studio3", "1020" to "Beats Flex")
-val ONE_BATTERY = setOf("AirPods Max", "Powerbeats3", "BeatsX", "Beats Solo3", "Beats Studio3", "Beats Flex")
+  "0520" to "BeatsX", "0620" to "Beats Solo3", "0920" to "Beats Studio3", "1020" to "Beats Flex", "0B20" to "Powerbeats Pro",
+  "0C20" to "Beats Solo Pro", "0D20" to "Powerbeats4", "1120" to "Beats Studio Buds", "1220" to "Beats Fit Pro",
+  "1620" to "Beats Studio Buds+", "1720" to "Beats Studio Pro", "1D20" to "Powerbeats Pro 2", "2520" to "Beats Solo 4",
+  "2620" to "Beats Solo Buds")
+val ONE_BATTERY = setOf("AirPods Max", "Powerbeats3", "BeatsX", "Beats Solo3", "Beats Studio3", "Beats Flex", "Beats Solo Pro",
+  "Powerbeats4", "Beats Studio Pro", "Beats Solo 4")
 
-val APPLE_ACTIVITY = mapOf(3 to "Idle", 5 to "Audio, screen off", 7 to "Screen on", 9 to "Video",
-  10 to "On wrist, unlocked", 11 to "Recently used", 13 to "Driving", 14 to "On a call")
+val APPLE_ACTIVITY = mapOf(3 to "Idle", 5 to "Playing audio", 7 to "In use", 9 to "Playing video", 10 to "On a wrist",
+  11 to "Recently used", 13 to "Driving", 14 to "On a call")
+val APPLE_ACTIONS = mapOf(5 to "Setting up a watch", 8 to "Asking for Wi-Fi", 9 to "Being set up", 12 to "Apple Pay", 15 to "Took a call",
+  16 to "Ended a call")
 
 val WINDOWS_KINDS = mapOf(1 to "Xbox", 6 to "iPhone", 7 to "iPad", 8 to "Android device", 9 to "Windows desktop",
   11 to "Windows phone", 12 to "Linux device", 13 to "Windows IoT device", 14 to "Surface Hub", 15 to "Windows laptop",
@@ -84,26 +120,39 @@ val AFFECTED = mapOf("WhisperPair" to "Vulnerable unless patched")
 val LINK_STARTS = listOf("http://www.", "https://www.", "http://", "https://")
 val LINK_ENDS = listOf(".com", ".org", ".edu", ".net", ".info", ".biz", ".gov")
 
+const val PARTS_KEPT = 50
+
+val LOW_ENERGY = Regex("^LE[-_]")  // In front of the name of what also has the older kind of Bluetooth
+val TESLA = Regex("S[0-9a-f]{16}[CDPR]")  // Has a number for a name
+const val TESLA_BEACON = "74278bda-b644-4520-8f0c-720eaf059935"
+
 // All that one address sent: chains of parts, each a length, a type and its contents.
 class Advert {
   var name = ""
     private set
+  var appearance = 0
+    private set
   val makers = Recent<Int, List<Int>>(PARTS_KEPT)
   val services = Recent<Int, List<Int>>(PARTS_KEPT)  // Every service it names, with what it says for it
   val apple = Recent<Int, List<Int>>(PARTS_KEPT)     // Apple packs several messages of its own into one
+  var latest = emptyMap<Int, List<Int>>()            // The last of those, as some are only sent while something is going on
+    private set
 
   fun add(message: ByteArray) = also {
     eachPart(message.map { it.toInt() and 0xff }, { 1 + it[0] }) { part -> if (part.size > 1) read(part[1], part.drop(2)) }
   }
 
   private fun read(type: Int, part: List<Int>) {
-    if (type == 0x08 || type == 0x09) name = textFrom(part)
+    if (type == 0x08 || type == 0x09) name = textFrom(part).replace(LOW_ENERGY, "").replace(TESLA, "Tesla")
     if (type == 0x02 || type == 0x03) for (pair in part.chunked(2)) if (pair.size == 2) services.putIfAbsent(little(pair), emptyList())
     if (part.size < 2) return
+    if (type == 0x19) appearance = little(part)
     if (type == 0x16) services[little(part.take(2))] = part.drop(2)
     if (type != 0xff) return
     makers[little(part.take(2))] = part.drop(2)
-    if (little(part.take(2)) == APPLE) eachPart(part.drop(2), { 2 + it[1] }) { apple[it[0]] = it.drop(2) }
+    if (little(part.take(2)) != APPLE_ID) return
+    latest = buildMap { eachPart(part.drop(2), { 2 + it[1] }) { put(it[0], it.drop(2)) } }
+    apple.putAll(latest)
   }
 }
 
@@ -124,15 +173,28 @@ private fun big(bytes: List<Int>) = bytes.fold(0) { sum, byte -> (sum shl 8) + b
 
 class Identity(val group: String, val name: String, val facts: Map<String, String?> = emptyMap())
 
+// The group comes from its name, or else from what it broadcasts, what it says it looks like, and who made it.
 fun identify(advert: Advert): Identity {
-  val maker = makerOf(advert)
-  val found = droneFrom(advert) ?: trackerFrom(advert) ?: gadgetFrom(advert) ?: audioFrom(advert) ?: beaconFrom(advert)
-    ?: computerFrom(advert) ?: Identity(OTHERS, if (maker == null) "Unknown device" else "$maker device")
-  val services = advert.services.keys.mapNotNull { SERVICES[it] }.sorted().joinToString()
-  return Identity(found.group, found.name, found.facts + mapOf("Maker" to maker, "Services" to services))
+  val known = NUMBERS.entries.find { it.key in advert.makers || it.key in advert.services }?.value
+  val sure = droneFrom(advert) ?: trackerFrom(advert) ?: cameraFrom(advert) ?: audioFrom(advert) ?: beaconFrom(advert)
+    ?: computerFrom(advert)
+  val found = sure ?: known ?: Identity(OTHERS, "Unknown device")
+  val group = WORDS.find { it.second in advert.name }?.first ?: sure?.group ?: groupOf(advert.appearance) ?: found.group
+  val warning = if (group == HACKING) "Can copy badges" else if ("glasses" in found.name) "Can film" else null
+  return Identity(group, found.name, found.facts + ("Watch out" to warning))
 }
 
-private fun makerOf(advert: Advert) = advert.makers.keys.firstNotNullOfOrNull { BLUETOOTH_MAKERS[it] }
+// The first ten bits are the kind of thing. Hearing aids and other medical devices stay without one, as that is nobody's business.
+private fun groupOf(appearance: Int) = when (appearance shr 6) {
+  8, 9 -> TRACKERS
+  38 -> DRONES
+  10, 33, 34, 37, 39 -> AUDIO
+  3, 13, 17, 18 -> WEARABLES
+  6, 11, 15, 42 -> PERIPHERALS
+  5, 12, in 19..32, 36, 40, 43 -> HOME
+  35 -> VEHICLES
+  else -> null
+}
 
 private fun trackerFrom(advert: Advert): Identity? {
   advert.apple[0x12]?.let { return appleTracker(it) }
@@ -140,8 +202,7 @@ private fun trackerFrom(advert: Advert): Identity? {
   val shared = advert.services[ANY_TRACKER].orEmpty()
   if (shared.size > 1) return tracker(NETWORKS.getOrElse(shared[0]) { "Unknown" } + " tracker", isAway = shared[1] and 1 == 0)
   val google = advert.services[EDDYSTONE]?.firstOrNull()
-  if (google == 0x40 || google == 0x41) return tracker("Google Find Hub tracker", isAway = google == 0x41)
-  return TRACKER_BRANDS.entries.find { it.key in advert.services }?.let { Identity(TRACKERS, "${it.value} tracker") }
+  return if (google == 0x40 || google == 0x41) tracker("Find Hub tracker", isAway = google == 0x41) else null
 }
 
 private fun tracker(name: String, isAway: Boolean, battery: String? = null): Identity {
@@ -159,21 +220,17 @@ private fun samsungTracker(data: List<Int>): Identity {
   return tracker("Samsung SmartTag", isAway = data[0] and 7 in 1..3, BATTERY_WORDS[3 - (data[12] and 3)])
 }
 
-private fun gadgetFrom(advert: Advert): Identity? {
-  val colour = FLIPPER_COLOURS.entries.find { it.key in advert.services }
-  if (colour != null) return Identity(GADGETS, "Flipper Zero", mapOf("Watch out" to "Can copy badges", "Colour" to colour.value))
-  return advert.makers.keys.firstNotNullOfOrNull { GLASSES[it] }?.let { Identity(GADGETS, it, mapOf("Watch out" to "Can film")) }
+private fun cameraFrom(advert: Advert): Identity? {
+  return if (advert.makers[SONY_ID]?.take(2) == listOf(3, 0)) Identity(CAMERAS, "Sony camera") else null
 }
 
 private fun audioFrom(advert: Advert): Identity? {
   advert.apple[0x07]?.let { return airPods(it) }
   val lost = advert.apple[0x12].orEmpty()
-  if (lost.size == 25 && lost[0] shr 4 and 3 == 3) return Identity(AUDIO, "AirPods, separated")
-  val name = advert.name.removePrefix("LE_")
-  val listed = WHISPERPAIR.keys.find { it.equals(name, ignoreCase = true) || it == "Sony $name" }
-  advert.services[FAST_PAIR]?.let { return fastPairAudio(it, listed) }
-  if (listed != null) return Identity(AUDIO, listed, AFFECTED)
-  return makerOf(advert)?.takeIf { it in AUDIO_MAKERS }?.let { Identity(AUDIO, "$it headphones or speaker") }
+  if (lost.size == 25 && lost[0] shr 4 and 3 == 3) return Identity(AUDIO, "AirPods", mapOf("Activity" to "Away from owner"))
+  val listed = WHISPERPAIR.keys.find { it.equals(advert.name, ignoreCase = true) || it == "Sony ${advert.name}" }
+  advert.services[FAST_PAIR]?.let { return fastPair(it, listed, groupOf(advert.appearance) ?: AUDIO) }
+  return listed?.let { Identity(AUDIO, it, AFFECTED) }
 }
 
 private fun airPods(part: List<Int>): Identity {
@@ -183,8 +240,10 @@ private fun airPods(part: List<Int>): Identity {
   val one = charge(10 * (part[4] and 15), charging and 1 != 0)
   val other = charge(10 * (part[4] shr 4), charging and 2 != 0)
   if (name in ONE_BATTERY) return Identity(AUDIO, name, mapOf("Battery" to one))
+  val isInCase = part[3] and 0x14 != 0
   val isLeftFirst = part[3] and 0x20 != 0
   return Identity(AUDIO, name, mapOf(
+    "Activity" to if (isInCase) "In the case" else if (part[3] and 0x0a != 0) "In ears" else null,
     "Left battery" to if (isLeftFirst) one else other,
     "Right battery" to if (isLeftFirst) other else one,
     "Case battery" to charge(10 * (part[5] and 15), charging and 4 != 0)))
@@ -196,7 +255,7 @@ private fun charge(percent: Int, isCharging: Boolean): String? {
 }
 
 // Three bytes are the model, sent only while pairing. Otherwise it is a list of short fields, some with batteries.
-private fun fastPairAudio(data: List<Int>, listed: String?): Identity {
+private fun fastPair(data: List<Int>, listed: String?, group: String): Identity {
   val number = hex(data)
   val model = WHISPERPAIR.entries.find { number in it.value }?.key ?: listed
   val facts = if (model == null) HashMap<String, String?>() else HashMap(AFFECTED)
@@ -206,16 +265,17 @@ private fun fastPairAudio(data: List<Int>, listed: String?): Identity {
     if (field[0] and 15 !in 3..4) return@eachPart
     for ((label, value) in listOf("Left", "Right", "Case").zip(field.drop(1))) facts["$label battery"] = charge(value and 127, value > 127)
   }
-  return Identity(AUDIO, model ?: "Fast Pair accessory", facts)
+  return Identity(if (model == null) group else AUDIO, model ?: "Fast Pair accessory", facts)
 }
 
 private fun beaconFrom(advert: Advert): Identity? {
   val apple = advert.apple[0x02].orEmpty()
   if (apple.size == 21) {
-    val id = hex(apple.take(16)).lowercase()
+    val digits = hex(apple.take(16)).lowercase()
+    val id = listOf(0..7, 8..11, 12..15, 16..19, 20..31).joinToString("-") { digits.substring(it) }
+    if (id == TESLA_BEACON) return Identity(VEHICLES, "Tesla")
     return Identity(BEACONS, "iBeacon", mapOf(
-      "UUID" to listOf(0..7, 8..11, 12..15, 16..19, 20..31).joinToString("-") { id.substring(it) },
-      "Major, minor" to "${big(apple.subList(16, 18))}, ${big(apple.subList(18, 20))}"))
+      "UUID" to id, "Major, minor" to "${big(apple.subList(16, 18))}, ${big(apple.subList(18, 20))}"))
   }
   val data = advert.services[EDDYSTONE] ?: return null
   if (data.size > 3 && data[0] == 0x10) return Identity(BEACONS, "Eddystone beacon", mapOf("URL" to linkFrom(data)))
@@ -235,27 +295,41 @@ private fun linkFrom(data: List<Int>): String {
 }
 
 private fun computerFrom(advert: Advert): Identity? {
-  if (0x06 in advert.apple) return Identity(OTHERS, "HomeKit accessory")
-  if (APPLE in advert.makers) return appleComputer(advert.apple)
-  val windows = advert.makers[MICROSOFT].orEmpty()
-  if (windows.size > 2 && windows[0] == 1) return Identity(COMPUTERS, WINDOWS_KINDS[windows[1] and 31] ?: "Windows device",
-    mapOf("Nearby sharing" to if (windows[2] and 1 == 1) "Everyone" else "Own devices"))
-  if (SAMSUNG_OFFLINE in advert.services) return Identity(COMPUTERS, "Samsung Galaxy, offline")
-  return if (ANDROID.any { it in advert.services }) Identity(COMPUTERS, "Android device") else null
+  if (0x06 in advert.apple) return Identity(HOME, "HomeKit accessory")
+  if (APPLE_ID in advert.makers) return appleComputer(advert)
+  if (SAMSUNG_OFFLINE in advert.services) return Identity(ANDROID, "Samsung Galaxy", mapOf("Activity" to "Offline"))
+  return advert.makers[MICROSOFT_ID]?.takeIf { it.size > 2 }?.let { windowsComputer(it) }
 }
 
-private fun appleComputer(parts: Map<Int, List<Int>>): Identity {
+// Also phones that are linked to one, and accessories that would like to be.
+private fun windowsComputer(data: List<Int>): Identity? {
+  if (data[0] == 3) return Identity(PERIPHERALS, "Swift Pair accessory", mapOf("Pairing mode" to "On"))
+  if (data[0] != 1) return null
+  val kind = data[1] and 31
+  val group = when (kind) { 6, 7 -> APPLE; 8 -> ANDROID; else -> WINDOWS }
+  val sharing = if (data[2] and 1 == 1) "Everyone" else "Own devices"
+  return Identity(group, WINDOWS_KINDS[kind] ?: "Windows device", mapOf("Nearby sharing" to sharing))
+}
+
+private fun appleComputer(advert: Advert): Identity {
+  val parts = advert.apple
   val state = parts[0x10]?.takeIf { it.size > 1 }
   val hotspot = parts[0x0e]?.takeIf { it.size > 5 }
+  val isWatch = 0x0b in parts || state != null && state[0] and 15 == 10
   val name = when {
-    0x0b in parts || state != null && state[0] and 15 == 10 -> "Apple Watch"
-    hotspot != null -> "iPhone or iPad, hotspot on"
-    0x09 in parts -> "Apple TV or Mac, AirPlay on"
+    isWatch -> "Apple Watch"
+    hotspot != null -> "iPhone or iPad"
+    0x09 in parts -> "Apple TV or Mac"
     else -> "Apple device"
   }
-  return Identity(COMPUTERS, name, mapOf(
-    "Activity" to state?.let { APPLE_ACTIVITY[it[0] and 15] },
+  return Identity(if (isWatch) WEARABLES else APPLE, name, mapOf(
+    "Activity" to when {
+      0x0e in advert.latest -> "Hotspot on"
+      0x05 in advert.latest -> "Sharing by AirDrop"
+      else -> APPLE_ACTIONS[advert.latest[0x0f]?.getOrNull(1)] ?: state?.let { APPLE_ACTIVITY[it[0] and 15] }
+    },
     "Wi-Fi" to state?.let { if (it[1] and 4 != 0) "On" else "Off" },
+    "IP address" to parts[0x09]?.takeIf { it.size == 6 }?.drop(2)?.joinToString("."),
     "Battery" to hotspot?.let { "${it[2]}%" },
     "Mobile signal" to hotspot?.let { "${it[5]}/4 bars" }))
 }

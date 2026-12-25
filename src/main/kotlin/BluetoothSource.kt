@@ -11,8 +11,12 @@ const val FORGET_MILLIS = 60_000L
 const val RESTART_MILLIS = 5 * 60_000L  // Android quietly slows down a scan that runs for ten minutes
 const val FAILED_MILLIS = 10_000L       // And refuses one that starts more than five times in half a minute
 const val TURN_OFF = "android.bluetooth.adapter.action.REQUEST_DISABLE"  // Android answers to it, but only names the one to turn it on
-val BLUETOOTH_ICONS = mapOf(TRACKERS to R.drawable.place, GADGETS to R.drawable.glasses, DRONES to R.drawable.drone,
-  AUDIO to R.drawable.headphones, COMPUTERS to R.drawable.computer, BEACONS to R.drawable.beacon)
+
+// The groups, from what deserves a closer look to what does not.
+val BLUETOOTH_ICONS = mapOf(HACKING to R.drawable.bug, TRACKERS to R.drawable.place, CAMERAS to R.drawable.camera,
+  DRONES to R.drawable.drone, AUDIO to R.drawable.headphones, WEARABLES to R.drawable.watch, APPLE to R.drawable.phone,
+  ANDROID to R.drawable.android, WINDOWS to R.drawable.laptop, PERIPHERALS to R.drawable.keyboard, HOME to R.drawable.home,
+  VEHICLES to R.drawable.car, BEACONS to R.drawable.beacon, OTHERS to R.drawable.bluetooth)
 
 // Hears what nearby devices broadcast. It never connects to them: that permission is only there because Android wants it before
 // it lets an app ask to turn Bluetooth on. And it sends nothing at all unless told to scan actively. Then it asks each device
@@ -42,7 +46,7 @@ class BluetoothSource(context: Context, private val makers: Makers) :
     restartAt = 0
   }
 
-  override fun order(found: Set<String>) = BLUETOOTH_GROUPS.filter { it in found }
+  override fun order(found: Set<String>) = BLUETOOTH_ICONS.keys.filter { it in found }
 
   override fun listen() {
     while (true) hear(heard.poll() ?: break)
@@ -80,8 +84,8 @@ class BluetoothSource(context: Context, private val makers: Makers) :
     val found = identify(advert)
     val isPermanent = result.device.addressType == BluetoothDevice.ADDRESS_TYPE_PUBLIC
     devices.hear(found.group, Sighting(address, advert.name.ifEmpty { found.name }, result.rssi, found.facts + mapOf(
-      "Type" to if (advert.name == "") null else found.name,
-      "Maker" to (found.facts["Maker"] ?: if (isPermanent) makers.of(address) else null),
+      "Recognized as" to found.name.takeIf { advert.name != "" && it != "Unknown device" },
+      "Maker" to if (isPermanent) makers.of(address) else null,
       "Address" to address,
       "Address type" to if (isPermanent) "Permanent" else if (address[0] in "CDEF") "Randomized static" else "Randomized continually",
       "Connectable" to if (result.isConnectable) "Yes" else "No")))

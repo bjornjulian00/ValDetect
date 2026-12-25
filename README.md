@@ -32,7 +32,7 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
 |---|---|
 | Cellular | the mast the phone is on and those around it: operator, cell number, band, distance |
 | Wi-Fi | networks and their access points, with maker, channel, security and how many clients the access point reports |
-| Bluetooth | trackers, smart glasses, drones, headphones, phones, computers and beacons, from what they broadcast |
+| Bluetooth | trackers, cameras and smart glasses, headphones, watches, phones, computers, cars and more, and what they are doing right now, from what they broadcast |
 | NFC | what kind of badge you hold against the phone, how it is encrypted, and whether it can be copied |
 
 ## Good to know
@@ -72,8 +72,8 @@ mast is right on a Pixel from the 6 on, while other phones may show half of it.
 | `DongleSource.kt` | the dongle, over USB | 171 |
 | `CellularSource.kt` | the phone's own modem, next to the dongle | 93 |
 | `WifiSource.kt` | Wi-Fi | 115 |
-| `BluetoothSource.kt` | Bluetooth | 89 |
-| `Bluetooth.kt` | what Bluetooth devices say about themselves | 291 |
+| `BluetoothSource.kt` | Bluetooth | 93 |
+| `Bluetooth.kt` | what Bluetooth devices say about themselves | 365 |
 | `NfcSource.kt` | NFC | 70 |
 | `Badges.kt` | what a badge tells a reader | 84 |
 | `Devices.kt` | what was heard lately | 56 |
@@ -90,7 +90,7 @@ mast is right on a Pixel from the 6 on, while other phones may show half of it.
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 224 |
 | `Jammers.kt` | GPS and alarm jammers | 36 |
 | `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 489 |
-| **Total** | | **4,192** |
+| **Total** | | **4,270** |
 
 Build it with Gradle: `gradle testDebugUnitTest assembleRelease`.
 

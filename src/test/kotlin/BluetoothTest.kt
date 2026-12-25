@@ -27,21 +27,21 @@ class BluetoothTest {
     check("AirTag", TRACKERS, mapOf("Owner" to "Away", "Battery" to "Low"), "1eff4c00121990$key")
     check("AirTag", TRACKERS, mapOf("Owner" to "Nearby", "Battery" to "Full"), "07ff4c0012021000")
     check("Find My tracker", TRACKERS, mapOf("Owner" to "Away"), "1eff4c00121920$key")
-    check("AirPods, separated", AUDIO, emptyMap(), "1eff4c00121930$key")
-    check("Apple device", COMPUTERS, emptyMap(), "1eff4c00121900$key")
+    check("AirPods", AUDIO, mapOf("Activity" to "Away from owner"), "1eff4c00121930$key")
+    check("Apple device", APPLE, emptyMap(), "1eff4c00121900$key")
     check("Samsung SmartTag", TRACKERS, mapOf("Owner" to "Away", "Battery" to "Full"), part("16", "5afd 13 000000 0000000000000000 03"))
     check("Samsung SmartTag", TRACKERS, mapOf("Owner" to "Nearby"), part("16", "5afd 15 000000 0000000000000000 03"))
-    check("Google Find Hub tracker", TRACKERS, mapOf("Owner" to "Away"), part("16", "aafe 41" + "00".repeat(20)))
-    check("Google Find Hub tracker", TRACKERS, mapOf("Owner" to "Away"), part("16", "b2fc 02 00"))
+    check("Find Hub tracker", TRACKERS, mapOf("Owner" to "Away"), part("16", "aafe 41" + "00".repeat(20)))
+    check("Find Hub tracker", TRACKERS, mapOf("Owner" to "Away"), part("16", "b2fc 02 00"))
     check("Tile tracker", TRACKERS, emptyMap(), part("03", "edfe"))
   }
 
   @Test
   fun readsBatteries() {
-    check("AirPods Pro", AUDIO, mapOf("Left battery" to "100%, charging", "Right battery" to "90%, charging", "Case battery" to "70%"),
-      part("ff", "4c00 0719 01 0e20 75 9a b7 39 00 00" + "00".repeat(16)))
-    check("AirPods Pro", AUDIO, mapOf("Left battery" to null, "Right battery" to "100%, charging"),
-      part("ff", "4c00 0719 01 0e20 55 fa 1f 39 00 00" + "00".repeat(16)))
+    check("AirPods Pro", AUDIO, mapOf("Left battery" to "100%, charging", "Right battery" to "90%, charging", "Case battery" to "70%",
+      "Activity" to "In the case"), part("ff", "4c00 0719 01 0e20 75 9a b7 39 00 00" + "00".repeat(16)))
+    check("AirPods Pro", AUDIO, mapOf("Left battery" to null, "Right battery" to "100%", "Activity" to "In ears"),
+      part("ff", "4c00 0719 01 0e20 0b fa 0f 39 00 00" + "00".repeat(16)))
     check("Fast Pair accessory", AUDIO, mapOf("Pairing mode" to "Off", "Left battery" to "64%", "Right battery" to "64%, charging", "Case battery" to null),
       part("16", "2cfe 00 40 11223344 11 55 33 40 c0 ff"))
   }
@@ -56,10 +56,38 @@ class BluetoothTest {
 
   @Test
   fun readsPhonesAndComputers() {
-    check("Apple device", COMPUTERS, mapOf("Activity" to "Screen on", "Wi-Fi" to "On"), "0aff4c001005471c839096")
-    check("Apple Watch", COMPUTERS, emptyMap(), "0aff4c0010050a14839096")
-    check("Windows laptop", COMPUTERS, mapOf("Nearby sharing" to "Everyone"), "1eff0600010f2102" + "00".repeat(23))
-    check("iPhone or iPad, hotspot on", COMPUTERS, mapOf("Battery" to "80%"), part("ff", "4c00 0e06 0100 50 0007 03"))
+    check("Apple Watch", WEARABLES, mapOf("Activity" to "On a wrist"), "0aff4c0010050a14839096")
+    check("Windows laptop", WINDOWS, mapOf("Nearby sharing" to "Everyone"), "1eff0600010f2102" + "00".repeat(23))
+    check("iPhone", APPLE, mapOf("Nearby sharing" to "Own devices"), "1eff060001062000" + "00".repeat(23))
+    check("iPhone or iPad", APPLE, mapOf("Activity" to "Hotspot on", "Battery" to "80%"), part("ff", "4c00 0e06 0100 50 0007 03"))
+    check("Apple TV or Mac", APPLE, mapOf("IP address" to "192.168.1.23"), part("ff", "4c00 0906 0301 c0a80117"))
+    check("Samsung Galaxy", ANDROID, mapOf("Activity" to "Offline"), part("16", "69fd 00"))
+  }
+
+  @Test
+  fun tellsWhatIsGoingOnNow() {
+    val inUse = "0aff4c001005471c839096"
+    val joining = part("ff", "4c00 0f05 90 08 aabbcc 1005 471c839096")
+    check("Apple device", APPLE, mapOf("Activity" to "In use", "Wi-Fi" to "On"), inUse)
+    check("Apple device", APPLE, mapOf("Activity" to "Asking for Wi-Fi"), inUse, joining)
+    check("Apple device", APPLE, mapOf("Activity" to "In use"), joining, inUse)
+  }
+
+  @Test
+  fun sortsByWhatItIs() {
+    val samsung = part("ff", "7500 42")
+    check("Samsung", OTHERS, emptyMap(), samsung)
+    check("Samsung", HOME, emptyMap(), samsung, name("[TV] Samsung 7 Series (55)"))
+    check("Samsung", WEARABLES, emptyMap(), samsung, part("19", "c200"))
+    check("Keyboard or mouse", PERIPHERALS, emptyMap(), samsung, part("03", "1218"))
+    check("Fast Pair accessory", PERIPHERALS, mapOf("Pairing mode" to "On"), part("16", "2cfe 123456"), part("19", "c203"))
+    check("Swift Pair accessory", AUDIO, mapOf("Pairing mode" to "On"), part("ff", "0600 03 00 80"), name("JBL Flip 6"))
+    check("Garmin", WEARABLES, emptyMap(), part("03", "0d18"), part("ff", "8700 01"))
+    check("Sony camera", CAMERAS, emptyMap(), part("ff", "2d01 0300 64 00"))
+    check("Tesla", VEHICLES, emptyMap(), "1aff4c00021574278bdab64445208f0c720eaf05993500010002c5")
+    check("Unknown device", OTHERS, emptyMap(), part("19", "400a"))  // A hearing aid
+    assertEquals("Tesla", Advert().add(bytesOf(name("S1a2b3c4d5e6f7a8bC"))).name)
+    assertEquals("Bose QC35 II", Advert().add(bytesOf(name("LE-Bose QC35 II"))).name)
   }
 
   @Test
@@ -86,19 +114,20 @@ class BluetoothTest {
 
   @Test
   fun spotsGadgets() {
-    check("Flipper Zero", GADGETS, mapOf("Colour" to "White"), part("03", "8230") + name("Flipper Dolphin"))
-    check("Ray-Ban or Oakley smart glasses", GADGETS, emptyMap(), part("ff", "530d 01"))
+    check("White Flipper Zero", HACKING, mapOf("Watch out" to "Can copy badges"), part("03", "8230") + name("Dolphin"))
+    check("Unknown device", HACKING, mapOf("Watch out" to "Can copy badges"), name("ChameleonUltra"))
+    check("Meta smart glasses", CAMERAS, mapOf("Watch out" to "Can film"), part("ff", "530d 01"))
   }
 
   @Test
   fun addsUpWhatAnAddressSends() {
-    check("AirTag", TRACKERS, mapOf("Services" to "Battery level"), name("Bag"), "1eff4c00121910" + "00".repeat(24), part("03", "0f18"))
+    check("AirTag", TRACKERS, mapOf("Owner" to "Away"), name("Bag"), "1eff4c00121910" + "00".repeat(24), part("03", "0f18"))
   }
 
   @Test
   fun survivesDamagedMessages() {
     val random = Random(1)
-    val starts = listOf("ff4c0007", "ff4c0010", "ff4c0012", "ff4c000e", "ff4c0002", "ff060001", "165afd", "16aafe20", "16aafe10", "162cfe00",
+    val starts = listOf("ff4c0007", "ff4c0010", "ff4c0012", "ff4c000e", "ff4c0002", "ff4c0005", "ff4c0009", "ff4c000f", "ff060001", "ff060003", "ff2d01", "19", "165afd", "16aafe20", "16aafe10", "162cfe00",
       "16faff0d01f2", "16faff0d0112", "16b2fc")
     repeat(200_000) {
       val rest = random.nextBytes(random.nextInt(40)).toHexString()
