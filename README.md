@@ -69,7 +69,7 @@ mast is right on a Pixel from the 6 on, while other phones may show half of it.
 
 | In `src/main/kotlin` | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 292 |
+| `Screen.kt` | everything you see | 294 |
 | `Glance.kt` | what goes on a card, and in which colour | 49 |
 | `Source.kt` | what the tabs share | 129 |
 | `DongleSource.kt` | the dongle, over USB | 171 |
@@ -93,7 +93,7 @@ mast is right on a Pixel from the 6 on, while other phones may show half of it.
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 224 |
 | `Jammers.kt` | GPS and alarm jammers | 36 |
 | `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 489 |
-| **Total** | | **4,359** |
+| **Total** | | **4,361** |
 
 Build it with Gradle: `gradle testDebugUnitTest assembleRelease`.
 
