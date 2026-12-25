@@ -15,7 +15,7 @@ val LOCATION = listOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
 
 // The cards at the top of a tab: a switch, or something to know, with a button if there is something to do about it.
 class Toggle(val name: String, val isOn: Boolean, val flip: () -> Unit)
-class Note(val text: String, val button: String = "", val press: () -> Unit = {})
+class Note(val text: String, val end: String = "", val press: (() -> Unit)? = null)  // The end is a button if it can be pressed
 
 // A radio to list devices from. Each one is a tab, and only the one on the screen is listening.
 abstract class Source(protected val context: Context, val name: String, val icon: Int, val unit: String, val permissions: List<String>,

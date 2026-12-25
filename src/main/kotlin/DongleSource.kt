@@ -28,11 +28,10 @@ private val DONGLE_WORKER = Executors.newSingleThreadExecutor()  // There is one
 // What the dongle hears. It goes round all groups, or stays with the one that is folded out, or the device that is opened.
 open class DongleSource(context: Context, name: String, icon: Int, private val round: Round, several: String = "devices") :
   Source(context, name, icon, "dB", emptyList(), several, SDR_ICONS, DONGLE_WORKER) {
-  protected open val withoutDongle = "No RTL-SDR dongle connected"
   private val usb = context.getSystemService(UsbManager::class.java)
   private var tuned by mutableStateOf<Int?>(null)  // Where it listens right now
 
-  override val notes get() = listOfNotNull(problem ?: tuned?.let { Note("Listening at ${megahertz(it)}") })
+  override val notes get() = listOf(problem ?: Note("RTL-SDR", tuned?.let { "Listening at ${megahertz(it)}" } ?: "Connecting"))
 
   override fun order(found: Set<String>) = round.groups.sortedBy { it !in found }
 
@@ -41,21 +40,21 @@ open class DongleSource(context: Context, name: String, icon: Int, private val r
     tuned = null
     val device = usb.deviceList.values.find { it.vendorId == REALTEK && it.productId == RTL2832U }
     if (device == null) {
-      problem = Note(withoutDongle)
+      problem = Note("RTL-SDR", "Disconnected")
       devices.forgetBefore(clock())
       return
     }
     if (!usb.hasPermission(device)) {
       val intent = Intent("nl.valdetect.USB").setPackage(context.packageName)
       val answer = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-      problem = Note("The dongle needs your permission", "Allow") { usb.requestPermission(device, answer) }
+      problem = Note("RTL-SDR needs your permission", "Allow") { usb.requestPermission(device, answer) }
       return
     }
     problem = null
     try {
       scan(device)
     } catch (lost: DongleLost) {
-      problem = Note("Dongle lost, retrying")
+      problem = Note("RTL-SDR", "Not responding")
     }
   }
 
@@ -65,7 +64,7 @@ open class DongleSource(context: Context, name: String, icon: Int, private val r
     try {
       val dongle = Dongle(link)
       if (!dongle.start()) {
-        problem = Note("Not an RTL-SDR Blog V4")
+        problem = Note("RTL-SDR", "Not a Blog V4")
         return
       }
       val scanner = Scanner(dongle, round.stops, devices, { tuned = it }) { speaker.write(it, 0, it.size) }

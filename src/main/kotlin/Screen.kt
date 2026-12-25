@@ -162,9 +162,11 @@ private fun TopCards(source: Source) {
       }
     }
     for (note in source.notes) {
-      if (note.button == "") Text(note.text, Modifier.padding(16.dp, 8.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-      else SegmentedListItem(shapes, colors = cardColors(), trailingContent = { Button(note.press) { Text(note.button) } }) {
-        Text(note.text)
+      SegmentedListItem(shapes, colors = cardColors(), trailingContent = {
+        if (note.press == null) Text(note.end, style = MaterialTheme.typography.labelLarge)
+        else Button(note.press) { Text(note.end) }
+      }) {
+        Text(note.text, style = MaterialTheme.typography.labelLarge)
       }
     }
   }

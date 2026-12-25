@@ -69,11 +69,11 @@ mast is right on a Pixel from the 6 on, while other phones may show half of it.
 
 | In `src/main/kotlin` | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 294 |
+| `Screen.kt` | everything you see | 296 |
 | `Glance.kt` | what goes on a card, and in which colour | 49 |
 | `Source.kt` | what the tabs share | 129 |
-| `DongleSource.kt` | the dongle, over USB | 171 |
-| `CellularSource.kt` | the phone's own modem, next to the dongle | 93 |
+| `DongleSource.kt` | the dongle, over USB | 170 |
+| `CellularSource.kt` | the phone's own modem, next to the dongle | 92 |
 | `WifiSource.kt` | Wi-Fi | 115 |
 | `BluetoothSource.kt` | Bluetooth | 139 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 407 |

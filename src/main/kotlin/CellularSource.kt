@@ -17,8 +17,7 @@ const val STEP_METRES = 78        // How much further away a mast is for each st
 // so the dongle looks for those. What both of them hear is shown once, the way the modem tells it.
 class CellularSource(context: Context) : DongleSource(context, "Cellular", R.drawable.tower, CELLULAR, "masts") {
   private val modem = ModemSource(context)
-  override val withoutDongle = "Connect the dongle for other networks"
-  override val notes get() = modem.notes + super.notes
+  override val notes get() = super.notes + modem.notes
 
   override fun heard() = (modem.heard() + super.heard()).distinctBy { it.id }
 
