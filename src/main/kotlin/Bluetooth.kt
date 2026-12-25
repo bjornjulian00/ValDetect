@@ -3,7 +3,7 @@ package nl.valdetect
 import java.util.Locale
 import kotlin.math.roundToInt
 
-// What Bluetooth Low Energy devices broadcast about themselves. Nothing here connects to them.
+// What Bluetooth devices say about themselves. Nothing here connects to them.
 
 const val HACKING = "Hacking tools"
 const val TRACKERS = "Trackers"
@@ -13,7 +13,7 @@ const val AUDIO = "Audio"
 const val WEARABLES = "Wearables"
 const val APPLE = "Apple"
 const val ANDROID = "Android"
-const val WINDOWS = "Windows"
+const val COMPUTERS = "Computers"
 const val PERIPHERALS = "Peripherals"
 const val HOME = "Smart home"
 const val VEHICLES = "Vehicles"
@@ -32,7 +32,7 @@ private val WORDS = listOf(
 
 // Companies and services that mostly stand for one kind of thing, the most telling ones first, by their numbers in the official list:
 // bluetooth.com/specifications/assigned-numbers
-private val NUMBERS = mapOf(
+private val NUMBERS = tableOf(
   HACKING to mapOf("Flipper Zero" to "3080", "Black Flipper Zero" to "3081", "White Flipper Zero" to "3082",
     "Transparent Flipper Zero" to "3083"),
   TRACKERS to mapOf("Tile tracker" to "067c feed feec", "Chipolo tracker" to "08c3 fe33", "Pebblebee tracker" to "fa25"),
@@ -62,9 +62,32 @@ private val NUMBERS = mapOf(
     "Cowboy bike" to "05e8", "VanMoof bike" to "0a4f", "Ninebot scooter" to "0f1f"),
   BEACONS to mapOf("Estimote" to "015d fe9a", "Kontakt.io" to "fe6a", "Radius Networks" to "0118", "Minew" to "0639"),
   OTHERS to mapOf("Microsoft" to "0006", "Samsung" to "0075", "Sony" to "012d", "Huawei" to "027d", "Xiaomi" to "038f", "Lenovo" to "02c5",
-    "Dell" to "041e", "Nothing" to "0ccb", "Anker" to "0cc2")).flatMap { (group, names) ->
+    "Dell" to "041e", "Nothing" to "0ccb", "Anker" to "0cc2"))
+
+// What a device is to older Bluetooth, by the same list. The numbers that end in 00 only say so roughly, and stand in for those that
+// are not here. Medical devices are left out, as that is nobody's business.
+private val CLASSES = tableOf(
+  CAMERAS to mapOf("Video camera" to "430", "Camcorder" to "434", "Camera" to "620", "Smart glasses" to "714"),
+  AUDIO to mapOf("Audio device" to "400", "Headset" to "404", "Hands-free set" to "408", "Microphone" to "410", "Speaker" to "414",
+    "Headphones" to "418"),
+  WEARABLES to mapOf("Wearable" to "700", "Watch" to "704"),
+  ANDROID to mapOf("Phone" to "200", "Tablet" to "11c"),
+  COMPUTERS to mapOf("Computer" to "100", "Desktop" to "104", "Laptop" to "10c"),
+  PERIPHERALS to mapOf("Peripheral" to "500", "Game controller" to "504 508", "Remote control" to "50c", "Card reader" to "518",
+    "Barcode scanner" to "520", "Keyboard" to "540", "Mouse" to "580", "Keyboard and mouse" to "5c0", "Printer or scanner" to "600",
+    "Scanner" to "640", "Printer" to "680"),
+  HOME to mapOf("Set-top box" to "424", "Monitor" to "438", "TV" to "43c"),
+  VEHICLES to mapOf("Car audio" to "420"),
+  OTHERS to mapOf("Access point" to "300", "Toy" to "800"))
+
+private fun tableOf(vararg groups: Pair<String, Map<String, String>>) = groups.flatMap { (group, names) ->
   names.flatMap { (name, numbers) -> numbers.split(" ").map { it.toInt(16) to Identity(group, name) } }
 }.toMap()
+
+// Small boards that add Bluetooth to whatever someone builds. Thieves do so too: usenix.org/system/files/sec19-bhaskar.pdf
+private val BOARD = Regex("^(HC-0[56]|RNBT-)")
+private val BOARD_MAKERS = setOf("Roving Networks", "Shenzhen Bolutek Technology Co.,Ltd.")
+private const val NO_KIND = 0x1f00
 
 const val MICROSOFT_ID = 0x0006
 const val APPLE_ID = 0x004c
@@ -130,6 +153,10 @@ const val TESLA_BEACON = "74278bda-b644-4520-8f0c-720eaf059935"
 class Advert {
   var name = ""
     private set
+  var kind = 0  // What it is to older Bluetooth
+    private set
+  var answeredAt: Long? = null  // When it last told so
+    private set
   var appearance = 0
     private set
   val makers = Recent<Int, List<Int>>(PARTS_KEPT)
@@ -140,6 +167,13 @@ class Advert {
 
   fun add(message: ByteArray) = also {
     eachPart(message.map { it.toInt() and 0xff }, { 1 + it[0] }) { part -> if (part.size > 1) read(part[1], part.drop(2)) }
+  }
+
+  // Its answer to a search for older Bluetooth.
+  fun add(name: String?, kind: Int, now: Long) = also {
+    this.name = name.orEmpty().ifEmpty { this.name }
+    this.kind = kind
+    answeredAt = now
   }
 
   private fun read(type: Int, part: List<Int>) {
@@ -174,14 +208,14 @@ private fun big(bytes: List<Int>) = bytes.fold(0) { sum, byte -> (sum shl 8) + b
 class Identity(val group: String, val name: String, val facts: Map<String, String?> = emptyMap())
 
 // The group comes from its name, or else from what it broadcasts, what it says it looks like, and who made it.
-fun identify(advert: Advert): Identity {
+fun identify(advert: Advert, maker: String? = null): Identity {
   val known = NUMBERS.entries.find { it.key in advert.makers || it.key in advert.services }?.value
   val sure = droneFrom(advert) ?: trackerFrom(advert) ?: cameraFrom(advert) ?: audioFrom(advert) ?: beaconFrom(advert)
     ?: computerFrom(advert)
-  val found = sure ?: known ?: Identity(OTHERS, "Unknown device")
+  val found = sure ?: classicFrom(advert, maker) ?: known ?: Identity(OTHERS, "Unknown device")
   val group = WORDS.find { it.second in advert.name }?.first ?: sure?.group ?: groupOf(advert.appearance) ?: found.group
   val warning = if (group == HACKING) "Can copy badges" else if ("glasses" in found.name) "Can film" else null
-  return Identity(group, found.name, found.facts + ("Watch out" to warning))
+  return Identity(group, found.name, mapOf("Watch out" to warning) + found.facts)
 }
 
 // The first ten bits are the kind of thing. Hearing aids and other medical devices stay without one, as that is nobody's business.
@@ -306,9 +340,17 @@ private fun windowsComputer(data: List<Int>): Identity? {
   if (data[0] == 3) return Identity(PERIPHERALS, "Swift Pair accessory", mapOf("Pairing mode" to "On"))
   if (data[0] != 1) return null
   val kind = data[1] and 31
-  val group = when (kind) { 6, 7 -> APPLE; 8 -> ANDROID; else -> WINDOWS }
+  val group = when (kind) { 6, 7 -> APPLE; 8 -> ANDROID; else -> COMPUTERS }
   val sharing = if (data[2] and 1 == 1) "Everyone" else "Own devices"
   return Identity(group, WINDOWS_KINDS[kind] ?: "Windows device", mapOf("Nearby sharing" to sharing))
+}
+
+private fun classicFrom(advert: Advert, maker: String?): Identity? {
+  val isBoard = BOARD in advert.name || maker in BOARD_MAKERS
+  if (isBoard && advert.kind == NO_KIND) return Identity(HACKING, "Serial module", mapOf("Watch out" to "Used in skimmers"))
+  val found = CLASSES[advert.kind] ?: CLASSES[advert.kind and 0x1f00] ?: return null
+  val isApple = maker == "Apple, Inc." && found.group in listOf(ANDROID, COMPUTERS)
+  return if (isApple) Identity(APPLE, found.name) else found
 }
 
 private fun appleComputer(advert: Advert): Identity {

@@ -57,7 +57,7 @@ class BluetoothTest {
   @Test
   fun readsPhonesAndComputers() {
     check("Apple Watch", WEARABLES, mapOf("Activity" to "On a wrist"), "0aff4c0010050a14839096")
-    check("Windows laptop", WINDOWS, mapOf("Nearby sharing" to "Everyone"), "1eff0600010f2102" + "00".repeat(23))
+    check("Windows laptop", COMPUTERS, mapOf("Nearby sharing" to "Everyone"), "1eff0600010f2102" + "00".repeat(23))
     check("iPhone", APPLE, mapOf("Nearby sharing" to "Own devices"), "1eff060001062000" + "00".repeat(23))
     check("iPhone or iPad", APPLE, mapOf("Activity" to "Hotspot on", "Battery" to "80%"), part("ff", "4c00 0e06 0100 50 0007 03"))
     check("Apple TV or Mac", APPLE, mapOf("IP address" to "192.168.1.23"), part("ff", "4c00 0906 0301 c0a80117"))
@@ -88,6 +88,25 @@ class BluetoothTest {
     check("Unknown device", OTHERS, emptyMap(), part("19", "400a"))  // A hearing aid
     assertEquals("Tesla", Advert().add(bytesOf(name("S1a2b3c4d5e6f7a8bC"))).name)
     assertEquals("Bose QC35 II", Advert().add(bytesOf(name("LE-Bose QC35 II"))).name)
+  }
+
+  @Test
+  fun tellsWhatOlderBluetoothIs() {
+    fun check(kind: Int, name: String, group: String, called: String? = null, maker: String? = null) {
+      val found = identify(Advert().add(bytesOf(part("ff", "7500 42"))).add(called, kind, now = 0), maker)
+      assertEquals(name to group, found.name to found.group)
+    }
+    check(0x20c, "Phone", ANDROID)
+    check(0x20c, "Phone", APPLE, maker = "Apple, Inc.")
+    check(0x418, "Headphones", AUDIO, maker = "Apple, Inc.")
+    check(0x10c, "Laptop", COMPUTERS, "DESKTOP-1")
+    check(0x43c, "TV", HOME)
+    check(0x404, "Headset", WEARABLES, "Galaxy Watch")
+    check(0x44c, "Audio device", AUDIO)  // A hearing aid
+    check(0x918, "Samsung", OTHERS)      // A heart rate monitor
+    check(0x1f00, "Serial module", HACKING, "HC-05")
+    check(0x1f00, "Serial module", HACKING, "Coffee", maker = "Roving Networks")
+    check(0x680, "Printer", PERIPHERALS, "Labels", maker = "Roving Networks")
   }
 
   @Test

@@ -32,13 +32,14 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
 |---|---|
 | Cellular | the mast the phone is on and those around it: operator, cell number, band, distance |
 | Wi-Fi | networks and their access points, with maker, channel, security and how many clients the access point reports |
-| Bluetooth | trackers, cameras and smart glasses, headphones, watches, phones, computers, cars and more, and what they are doing right now, from what they broadcast |
+| Bluetooth | trackers, cameras and smart glasses, headphones, watches, phones, computers, cars and more, and what they are doing right now. Classic Bluetooth shows up too, for devices in pairing mode and with "Active scanning" on |
 | NFC | what kind of badge you hold against the phone, how it is encrypted, and whether it can be copied |
 
 ## Good to know
 
-* It listens. The dongle can't transmit, and Bluetooth stays silent unless you turn on "Active scanning". There are two exceptions: to
-  find Wi-Fi networks Android also calls out to them, from a random address, and a badge only answers once the phone powers it and asks.
+* It listens. The dongle can't transmit, and Bluetooth stays silent unless you turn on "Active scanning". That asks devices for more
+  and calls out for classic ones, without giving away the phone's own address. There are two exceptions: to find Wi-Fi networks
+  Android also calls out to them, from a random address, and a badge only answers once the phone powers it and asks.
 * It can't go online, because it does not have the internet permission. It logs nothing and writes nothing to disk. The only libraries
   in it are Google's Compose and Material 3, for the screen, and what those need.
 * Only the tab on the screen listens. The dongle stays with the group you pick or the device you open, so the signal graph is quick
@@ -46,6 +47,8 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
 * Encrypted traffic is never decrypted, and what pager messages say is not shown.
 * Red is open or broken, amber is weak, green is strong, and blue is a Wi-Fi network with company logins. WPS is orange.
 * "Vulnerable unless patched" is a match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test.
+* "Used in skimmers" is said of small Bluetooth boards that
+  [card thieves like to use](https://www.usenix.org/conference/usenixsecurity19/presentation/bhaskar), but so do hobbyists.
 * Android allows a Wi-Fi scan every 31 seconds. Turn off "Wi-Fi scan throttling" in its developer options to get one every 5 seconds.
 * Android tells apps nothing about masts of networks the phone has no SIM card for. The dongle finds those, but only up to 1766 MHz.
 * That limit also rules out DECT. And a phone can't see badges at 125 kHz, such as HID Prox.
@@ -72,8 +75,8 @@ mast is right on a Pixel from the 6 on, while other phones may show half of it.
 | `DongleSource.kt` | the dongle, over USB | 171 |
 | `CellularSource.kt` | the phone's own modem, next to the dongle | 93 |
 | `WifiSource.kt` | Wi-Fi | 115 |
-| `BluetoothSource.kt` | Bluetooth | 93 |
-| `Bluetooth.kt` | what Bluetooth devices say about themselves | 365 |
+| `BluetoothSource.kt` | Bluetooth | 139 |
+| `Bluetooth.kt` | what Bluetooth devices say about themselves | 407 |
 | `NfcSource.kt` | NFC | 70 |
 | `Badges.kt` | what a badge tells a reader | 84 |
 | `Devices.kt` | what was heard lately | 56 |
@@ -90,7 +93,7 @@ mast is right on a Pixel from the 6 on, while other phones may show half of it.
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 224 |
 | `Jammers.kt` | GPS and alarm jammers | 36 |
 | `Masts.kt` | 5G, 4G, 3G, 2G and TETRA | 489 |
-| **Total** | | **4,271** |
+| **Total** | | **4,359** |
 
 Build it with Gradle: `gradle testDebugUnitTest assembleRelease`.
 

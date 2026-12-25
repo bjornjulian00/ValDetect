@@ -10,7 +10,7 @@ import android.telephony.CellInfo.UNAVAILABLE_LONG
 
 const val MODEM_MILLIS = 15_000L  // Android asks the modem again after 2 seconds, or 10 on Wi-Fi
 const val ALL_TONES = 30          // dB. Of 4G and 5G a phone measures one of about a thousand tones, not all of them together
-const val WEAKEST = -140          // dB, for a mast that comes without its strength
+const val WEAKEST = -140          // dB, for what comes without its strength
 const val STEP_METRES = 78        // How much further away a mast is for each step in the timing of 4G
 
 // Masts, by the phone's own modem and by the dongle. Android tells an app nothing about networks that the phone has no SIM card for,
