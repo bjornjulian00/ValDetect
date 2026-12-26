@@ -22,7 +22,7 @@ class ScannerTest {
     assertEquals(mapOf("A" to 3, "B" to 1), after(4))
     scanner.lockedTo = "B"
     assertEquals(mapOf("A" to 3, "B" to 4), after(3))
-    scanner.lockedTo = "A"
+    scanner.lockedTo = ""
     scanner.following = "A/one"
     assertEquals(mapOf("A" to 7, "B" to 4), after(4))
     assertEquals("100 MHz", devices.all().find { it.group == "A" }?.name)
@@ -38,12 +38,10 @@ class ScannerTest {
 
   @Test
   fun findsNothingInEmptyAir() {
-    for (round in listOf(SDR, CELLULAR)) {
-      assertEquals(round.groups.toSet(), round.stops.flatMap { it.detectors }.map { it.group }.toSet())
-      for (stop in round.stops) {
-        val capture = Air(stop.hz, stop.rate, stop.seconds).capture()
-        for (detector in stop.detectors) assertEquals(emptyList(), detector.detect(capture).map { it.name }, detector.group)
-      }
+    assertEquals(DETECTORS.toSet(), STOPS.flatMap { it.detectors }.toSet())
+    for (stop in STOPS) {
+      val capture = Air(stop.hz, stop.rate, stop.seconds).capture()
+      for (detector in stop.detectors) assertEquals(emptyList(), detector.detect(capture).map { it.name }, detector.group)
     }
   }
 }

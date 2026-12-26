@@ -6,7 +6,7 @@ import java.util.concurrent.CompletableFuture
 const val LAPS_TO_FORGET = 3
 const val LOUD_ENOUGH = 10  // dB above empty air
 const val SHORT_RANGE_RATE = 2_000_000
-const val FOLLOW_SECONDS = 0.25  // At least, so that the graph of a device you walk towards shows the last ten seconds
+const val FOLLOW_SECONDS = 0.25  // At least, so that most of the time goes to listening and not to tuning
 
 interface Detector {
   val group: String
@@ -50,46 +50,33 @@ private val remotes = Remotes("Remotes & sensors", listOf(433_070_000..434_790_0
   leaveOut = listOf(868_380_000..868_440_000, 868_850_000..869_050_000))
 private val jammers = Jammers("Jammers")
 private val broadcast = Broadcast("FM radio", channelsFrom(87_500_000, 108_000_000, 100_000))
-private val masts5G = Cells("5G", Nr)
-private val masts4G = Cells("4G", Lte)
-private val masts3G = Cells("3G", Umts)
-private val masts2G = Masts2G("2G", gsmChannels())
 
-// What one tab goes round for with the dongle: its groups, from top to bottom, and where to listen.
-class Round(detectors: List<Detector>, val stops: List<Stop>) {
-  val groups = detectors.map { it.group }
-}
+// Everything the dongle listens for, from top to bottom.
+val DETECTORS = listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, microphones, lora, meters, controls, remotes,
+  jammers, broadcast)
 
-val SDR = Round(
-  listOf(aircraft, airband, ships, marine, tetra, pmr, business, pagers, microphones, lora, meters, controls, remotes, jammers, broadcast),
-  listOf(
-    Stop(1_090_000_000, ADSB_RATE, 496, 1.0, listOf(aircraft)),
-    Stop(QUIET_HZ, SHORT_RANGE_RATE, 328, 0.05, listOf(jammers)),
-    Stop(GPS_HZ, SHORT_RANGE_RATE, 328, 0.1, listOf(jammers)),
-    Stop(156_750_000, TWO_WAY_RATE, 402, 0.5, listOf(marine)),
-    Stop(161_300_000, TWO_WAY_RATE, 402, 2.0, listOf(marine, ships)),
-    Stop(169_600_000, TWO_WAY_RATE, 402, 2.0, listOf(pagers)),
-    Stop(446_100_000, TWO_WAY_RATE, 402, 1.0, listOf(pmr)),
-    Stop(433_920_000, SHORT_RANGE_RATE, 328, 2.0, listOf(remotes, lora, jammers)),
-    Stop(868_950_000, SHORT_RANGE_RATE, 328, 3.0, listOf(meters, controls, lora, remotes, jammers))) +
+// Where to listen for it. Going round takes about a minute.
+val STOPS = listOf(
+  Stop(1_090_000_000, ADSB_RATE, 496, 1.0, listOf(aircraft)),
+  Stop(QUIET_HZ, SHORT_RANGE_RATE, 328, 0.05, listOf(jammers)),
+  Stop(GPS_HZ, SHORT_RANGE_RATE, 328, 0.1, listOf(jammers)),
+  Stop(156_750_000, TWO_WAY_RATE, 402, 0.5, listOf(marine)),
+  Stop(161_300_000, TWO_WAY_RATE, 402, 2.0, listOf(marine, ships)),
+  Stop(169_600_000, TWO_WAY_RATE, 402, 2.0, listOf(pagers)),
+  Stop(446_100_000, TWO_WAY_RATE, 402, 1.0, listOf(pmr)),
+  Stop(433_920_000, SHORT_RANGE_RATE, 328, 2.0, listOf(remotes, lora, jammers)),
+  Stop(868_950_000, SHORT_RANGE_RATE, 328, 3.0, listOf(meters, controls, lora, remotes, jammers))) +
   sweep(391_000_000, 394_500_000, TETRA_RATE, 402, 1.1, tetra) +
   sweep(421_000_000, 429_000_000, TETRA_RATE, 402, 1.1, tetra) +
   sweep(449_000_000, 469_000_000, TWO_WAY_RATE, 402, 0.5, business, pagers) +
   sweep(119_000_000, 136_000_000, TWO_WAY_RATE, 402, 0.25, airband) +
   sweep(471_000_000, 693_000_000, TWO_WAY_RATE, 297, 0.04, microphones) +
   sweep(824_000_000, 831_000_000, TWO_WAY_RATE, 297, 0.04, microphones) + Stop(864_000_000, TWO_WAY_RATE, 297, 0.04, listOf(microphones)) +
-  sweep(88_500_000, 107_000_000, FM_RATE, 166, 1.0, broadcast))
+  sweep(88_500_000, 107_000_000, FM_RATE, 166, 1.0, broadcast)
 
-val CELLULAR = Round(
-  listOf(masts5G, masts4G, masts3G, masts2G),
-  sweep(758_500_000, 787_300_000, CELL_RATE, 297, 0.042, masts4G, masts5G, step = 1_200_000) +
-  sweep(792_100_000, 819_700_000, CELL_RATE, 297, 0.042, masts4G, masts5G, step = 1_200_000) +
-  sweep(925_300_000, 958_900_000, CELL_RATE, 297, 0.042, masts3G, masts4G, masts5G, step = 1_200_000) +
-  sweep(922_000_000, 959_000_000, GSM_RATE, 297, 0.12, masts2G))
-
-private fun sweep(first: Int, last: Int, rate: Int, gain: Int, seconds: Double, vararg detectors: Detector,
-  step: Int = 2_000_000): List<Stop> {
-  return (first until last + step step step).map { Stop(minOf(it, last), rate, gain, seconds, detectors.toList()) }
+// Every 2 MHz, and at the last place.
+private fun sweep(first: Int, last: Int, rate: Int, gain: Int, seconds: Double, vararg detectors: Detector): List<Stop> {
+  return (first until last + 2_000_000 step 2_000_000).map { Stop(minOf(it, last), rate, gain, seconds, detectors.toList()) }
 }
 
 // Looks at every busy channel of a band.
@@ -110,7 +97,7 @@ abstract class ChannelDetector(override val group: String, private val channels:
   }
 }
 
-// Takes the dongle round every stop, only those of one group while locked to it, or just one while following a device in it.
+// Takes the dongle round every stop, only those of one group while locked to it, or just one while following a device.
 // What was heard at a stop is looked into while the dongle already listens at the next.
 class Scanner(private val dongle: Dongle, private val stops: List<Stop>, private val devices: Devices,
   private val onTune: (Int) -> Unit, private val onSound: (ShortArray) -> Unit) {
@@ -125,11 +112,12 @@ class Scanner(private val dongle: Dongle, private val stops: List<Stop>, private
   fun step() {
     station?.let { return play(it) }
     player = null
-    devices.all().find { it.id == following && it.group == lockedTo }?.stop?.let { return listen(it, maxOf(it.seconds, FOLLOW_SECONDS)) }
+    val followed = devices.all().find { it.id == following }
+    followed?.stop?.let { return listen(it, followed.group, maxOf(it.seconds, FOLLOW_SECONDS)) }
     val route = stops.filter { stop -> stop.detectors.any { it.group == lockedTo } }.ifEmpty { stops }
     if (next >= route.size) next = 0
     if (lockedTo != "") lapStarts.clear() else if (next == 0) startLap()
-    listen(route[next])
+    listen(route[next], lockedTo)
     next = next + 1
   }
 
@@ -147,11 +135,11 @@ class Scanner(private val dongle: Dongle, private val stops: List<Stop>, private
     if (lapStarts.size > LAPS_TO_FORGET) devices.forgetBefore(lapStarts.removeFirst())
   }
 
-  private fun listen(stop: Stop, seconds: Double = stop.seconds) {
+  private fun listen(stop: Stop, group: String, seconds: Double = stop.seconds) {
     onTune(stop.hz)
     if (!dongle.tune(stop.hz, stop.rate, stop.gain)) return
     val capture = dongle.read(stop.hz, seconds)
-    val wanted = stop.detectors.filter { lockedTo == "" || it.group == lockedTo }
+    val wanted = stop.detectors.filter { group == "" || it.group == group }
     finish()  // One at a time, so that they never pile up
     looking = CompletableFuture.runAsync { for (detector in wanted) look(detector, capture, stop) }
   }

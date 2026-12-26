@@ -6,7 +6,7 @@ import android.hardware.usb.*
 import android.media.*
 import androidx.compose.runtime.*
 import java.nio.ByteBuffer
-import java.util.concurrent.*
+import java.util.concurrent.TimeoutException
 
 const val REALTEK = 0x0bda
 const val RTL2832U = 0x2838
@@ -16,45 +16,35 @@ const val STREAM_TIMEOUT = 1000L
 const val BLOCKS = 16
 const val BLOCK_BYTES = 64 * 1024
 
-val SDR_ICONS = mapOf(
-  "Aircraft" to R.drawable.flight, "Airband" to R.drawable.headset, "Ships" to R.drawable.boat, "Marine radio" to R.drawable.anchor,
-  "TETRA" to R.drawable.police, "PMR446" to R.drawable.walkie, "Business radio" to R.drawable.shop, "Pagers" to R.drawable.bell,
-  "Microphones" to R.drawable.microphone, "LoRa" to R.drawable.hub, "Smart meters" to R.drawable.meter,
-  "Building controls" to R.drawable.blinds, "Remotes & sensors" to R.drawable.remote, "Jammers" to R.drawable.jammer,
-  "FM radio" to R.drawable.broadcast)
-
-private val DONGLE_WORKER = Executors.newSingleThreadExecutor()  // There is one dongle, so the next tab waits until the last one lets go
-
-// What the dongle hears. It goes round all groups, or stays with the one that is folded out, or the device that is opened.
-open class DongleSource(context: Context, name: String, icon: Int, private val round: Round, several: String = "devices") :
-  Source(context, name, icon, "dB", emptyList(), several, SDR_ICONS, DONGLE_WORKER) {
+// What the dongle hears. It goes round all groups, or stays with the one that is picked, or with the device that is opened.
+class DongleSource(private val context: Context) : Source("SDR", "dB", DETECTORS.map { it.group }, Order.KIND) {
   private val usb = context.getSystemService(UsbManager::class.java)
-  private var tuned by mutableStateOf<Int?>(null)  // Where it listens right now
+  private var note by mutableStateOf(Note("RTL-SDR", "Connecting"))
 
-  override val notes get() = listOf(problem ?: Note("RTL-SDR", tuned?.let { "Listening at ${megahertz(it)}" } ?: "Connecting"))
+  override val notes get() = listOf(note)
 
-  override fun order(found: Set<String>) = round.groups.sortedBy { it !in found }
+  private fun say(state: String) {
+    note = Note("RTL-SDR", state)
+  }
 
   override fun listen() {
     playing = null
-    tuned = null
     val device = usb.deviceList.values.find { it.vendorId == REALTEK && it.productId == RTL2832U }
     if (device == null) {
-      problem = Note("RTL-SDR", "Disconnected")
-      devices.forgetBefore(clock())
-      return
+      devices.forgetBefore(clock(), except = opened)
+      return say("Disconnected")
     }
     if (!usb.hasPermission(device)) {
       val intent = Intent("nl.valdetect.USB").setPackage(context.packageName)
       val answer = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-      problem = Note("RTL-SDR needs your permission", "Allow") { usb.requestPermission(device, answer) }
+      note = Note("RTL-SDR needs your permission", "Allow") { usb.requestPermission(device, answer) }
       return
     }
-    problem = null
+    say("Connecting")
     try {
       scan(device)
     } catch (lost: DongleLost) {
-      problem = Note("RTL-SDR", "Not responding")
+      say("Not responding")
     }
   }
 
@@ -63,13 +53,10 @@ open class DongleSource(context: Context, name: String, icon: Int, private val r
     val speaker = speaker()
     try {
       val dongle = Dongle(link)
-      if (!dongle.start()) {
-        problem = Note("RTL-SDR", "Not a Blog V4")
-        return
-      }
-      val scanner = Scanner(dongle, round.stops, devices, { tuned = it }) { speaker.write(it, 0, it.size) }
+      if (!dongle.start()) return say("Not a Blog V4")
+      val scanner = Scanner(dongle, STOPS, devices, { say("Listening at ${megahertz(it)}") }) { speaker.write(it, 0, it.size) }
       while (isOnScreen) {
-        scanner.lockedTo = unfolded
+        scanner.lockedTo = picked
         scanner.following = opened
         scanner.station = playing
         scanner.step()

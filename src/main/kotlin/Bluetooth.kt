@@ -20,6 +20,10 @@ const val VEHICLES = "Vehicles"
 const val BEACONS = "Beacons"
 const val OTHERS = "Other"
 
+// From what deserves a closer look to what does not.
+val BLUETOOTH_GROUPS = listOf(HACKING, TRACKERS, CAMERAS, DRONES, AUDIO, WEARABLES, APPLE, ANDROID, COMPUTERS, PERIPHERALS, HOME, VEHICLES,
+  BEACONS, OTHERS)
+
 // What a name can say about the kind of thing it belongs to.
 private val WORDS = listOf(
   HACKING to "flipper|chameleon|proxmark",

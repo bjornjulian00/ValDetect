@@ -50,7 +50,7 @@ fun carrierShare(wave: Wave, width: Double): Double {
 }
 
 // How much the strength swings around its average, where the signal is loudest.
-private fun swingOf(wave: Wave) = spreadOf(blocksOf(strengthOf(wave), minOf(wave.size, (wave.rate / 20).toInt())).maxBy { it.sum() })
+private fun swingOf(wave: Wave) = spreadOf(piecesOf(wave).maxBy { it.sum() })
 
 private fun swingOf(sound: FloatArray) = sqrt(sound.sumOf { it.toDouble() * it } / sound.size)
 

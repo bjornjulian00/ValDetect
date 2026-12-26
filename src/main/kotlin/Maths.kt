@@ -87,8 +87,6 @@ class Fourier(private val size: Int) {
     }
   }
 
-  fun backward(i: FloatArray, q: FloatArray) = forward(q, i)  // Swapping the two halves of each pair runs it in reverse
-
   // Swaps every sample with the one whose number has the same bits in reverse.
   private fun shuffle(samples: FloatArray) {
     for (a in 1 until size) {
@@ -174,13 +172,6 @@ fun averaged(samples: FloatArray, count: Int) = smooth(samples, FloatArray(count
 
 fun blocksOf(samples: FloatArray, size: Int) = List(samples.size / size) { samples.copyOfRange(it * size, (it + 1) * size) }
 
-// The sum of the first so many samples, for every count. Two of these tell the sum of all that lies between.
-fun sumsOf(samples: FloatArray): DoubleArray {
-  val sums = DoubleArray(samples.size + 1)
-  for (n in samples.indices) sums[n + 1] = sums[n] + samples[n]
-  return sums
-}
-
 // Cuts a channel out of a wave, moves it to the middle and keeps only as many samples as it needs.
 fun channel(wave: Wave, offset: Double, width: Double, shrink: Int, taps: Int = 4 * shrink + 1): Wave {
   val filter = lowPass(width / 2, wave.rate, taps)
@@ -236,17 +227,10 @@ fun frequencyOf(wave: Wave): FloatArray {
 
 fun strengthOf(wave: Wave) = FloatArray(wave.size) { sqrt(wave.i[it] * wave.i[it] + wave.q[it] * wave.q[it]) }
 
-fun powerOf(wave: Wave, start: Int, count: Int): Double {
-  var sum = 0.0
-  for (n in start until start + count) sum = sum + wave.i[n] * wave.i[n] + wave.q[n] * wave.q[n]
-  return sum / maxOf(1, count)
-}
+// How strong it is, in pieces of a twentieth of a second, as many signals are only there for part of a capture.
+fun piecesOf(wave: Wave) = blocksOf(strengthOf(wave), minOf(wave.size, (wave.rate / 20).toInt()))
 
-// The loudest twentieth of a second, as many signals are only there for part of a capture.
-fun loudestPower(wave: Wave): Double {
-  val block = minOf(wave.size, (wave.rate / 20).toInt())
-  return (0..wave.size - block step maxOf(1, block)).maxOf { powerOf(wave, it, block) }
-}
+fun loudestPower(wave: Wave) = piecesOf(wave).maxOf { piece -> piece.sumOf { (it * it).toDouble() } / piece.size }
 
 // How much of the samples is one tone, from 0 to 1.
 fun toneShare(samples: FloatArray, hz: Double, rate: Double): Double {

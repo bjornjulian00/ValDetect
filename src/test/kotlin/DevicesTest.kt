@@ -7,14 +7,23 @@ class DevicesTest {
 
   @Test
   fun remembersWhatWasSaidBefore() {
-    devices.hear("Ships", Sighting("244", "EVER DIADEM", -40, mapOf("Kind" to "Cargo", "Speed" to "3 kt")))
-    devices.hear("Ships", Sighting("244", "244", -50, mapOf("Speed" to "4 kt", "Course" to null)))
+    devices.hear("Ships", Sighting("244", "EVER DIADEM", -50, mapOf("Kind" to "Cargo", "Speed" to "3 kt")))
+    devices.hear("Ships", Sighting("244", "244", -40, mapOf("Speed" to "4 kt", "Course" to null)))
     val ship = devices.all().single()
     assertEquals("EVER DIADEM", ship.name)
     assertEquals(mapOf("Kind" to "Cargo", "Speed" to "4 kt"), ship.facts)
-    assertEquals(listOf(-40, -50), ship.levels)
     assertEquals(-40, ship.best)
     assertEquals(2, ship.times)
+  }
+
+  @Test
+  fun keepsTheStrongestOfEverySecond() {
+    for (level in listOf(-60, -50, -70)) devices.hear("Ships", Sighting("244", "EVER DIADEM", level))
+    Thread.sleep(SECOND)
+    devices.hear("Ships", Sighting("244", "EVER DIADEM", -80))
+    val ship = devices.all().single()
+    assertEquals(listOf(-50, -80), ship.levels.map { it.level })
+    assertEquals(-50, ship.level)
   }
 
   @Test
@@ -22,6 +31,9 @@ class DevicesTest {
     devices.hear("Apple", Sighting("1", "iPhone", -40, mapOf("Activity" to "On a call", "Wi-Fi" to "On")))
     devices.hear("Apple", Sighting("1", "iPhone", -40))
     assertEquals(mapOf("Wi-Fi" to "On"), devices.all().single().facts)
+    devices.hear("Apple", Sighting("2", "iPad", -40))
+    devices.forgetBefore(clock() + 1, except = "2")
+    assertEquals("iPad", devices.all().single().name)
   }
 
   @Test
@@ -36,8 +48,8 @@ class DevicesTest {
 
   @Test
   fun letsNoHiddenLettersThrough() {
-    val sighting = Sighting("1", "Free\u202e\u200b Wi-Fi\u0007\n", -40, mapOf("Maker" to "\u0000", "Model" to "x".repeat(500)))
-    assertEquals("Free Wi-Fi", sighting.name)
+    val sighting = Sighting("1", "Free\u202e\u200b beer\u0007\n", -40, mapOf("Maker" to "\u0000", "Model" to "x".repeat(500)))
+    assertEquals("Free beer", sighting.name)
     assertEquals(mapOf("Model" to "x".repeat(LETTERS_KEPT)), sighting.facts)
     assertEquals("1", Sighting("1", "\u200b", -40).name)
   }
