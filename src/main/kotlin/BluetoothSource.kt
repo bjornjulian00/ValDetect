@@ -77,14 +77,13 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
     if (isOn != true || device.facts["Connectable"] == "No") return emptyList()
     // Android does so by itself for older Bluetooth
     val pairingHint = if (device.facts["Type"] == "LE") "" else "Android may ask to pair too. Cancel that, or it stays paired. "
-    return listOfNotNull(
+    return listOf(
       Action("List services", "This connects to it for a moment, which shows it this phone's own address. " + pairingHint +
         "Only do this with devices you may test.") { connectTo(device) { check.listServices(it, device.facts["Type"]) } },
-      Action("Try pairing", "This really pairs this phone with it, if it lets you, until you close the app. It can interrupt what the " +
-        "device is doing, and a speaker or headset may start to play this phone's sound. Only do this with devices you may test.") {
+      Action("Try pairing", "This really pairs this phone with it, if it lets you, and unpairs right after. It can interrupt what " +
+        "the device is doing, and a speaker or headset may start to play this phone's sound. Only do this with devices you may test.") {
         connectTo(device) { check.pair(it, device.facts["Type"], ::ask) }
-      },
-      Action("Unpair now") { check.pairings.undo(device.id) }.takeIf { device.id in check.pairings.made })
+      })
   }
 
   private fun connectTo(device: Device, use: (BluetoothDevice) -> Unit) {
@@ -113,10 +112,6 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
     context.unregisterReceiver(answers)
   }
 
-  override fun end() {
-    if (isAllowed()) check.pairings.undo()
-  }
-
   override fun listen() {
     while (true) (heard.poll() ?: break)()
     devices.forgetBefore(clock() - FORGET_MILLIS, except = opened)
@@ -124,7 +119,7 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
       restartAt = 0
       return
     }
-    if (!isTidy) check.pairings.undo()  // What is left if the app was killed the last time
+    if (!isTidy) check.pairings.undo()  // What is left if the app stopped in between
     isTidy = true
     if (adapter.isDiscovering && clock() > restartAt - QUIET_MILLIS) adapter.cancelDiscovery()
     if (clock() < restartAt) return
@@ -139,6 +134,7 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
   }
 
   override fun rest() {
+    isTidy = false
     withScanner { it.stopScan(ears) }
     if (isOn == true) adapter.cancelDiscovery()
     heard.clear()

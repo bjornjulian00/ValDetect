@@ -49,7 +49,6 @@ abstract class Source(val name: String, val unit: String, val groups: Collection
     activity = null
   }
 
-  open fun end() {}  // The app closes
   protected abstract fun listen()  // Called every second
   protected open fun rest() {}
 
