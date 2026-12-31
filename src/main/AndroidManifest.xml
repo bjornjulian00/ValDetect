@@ -5,6 +5,8 @@
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
   <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
   <uses-feature android:name="android.hardware.usb.host" android:required="false" />
   <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
@@ -35,6 +37,8 @@
         android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
         android:resource="@xml/dongle" />
     </activity>
+
+    <service android:name=".PairingsService" android:foregroundServiceType="connectedDevice" android:exported="false" />
 
     <!-- These come with the libraries: one asks Google for emoji, the other opens a door to debugging tools. -->
     <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" tools:node="remove" />

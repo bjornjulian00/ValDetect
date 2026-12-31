@@ -36,7 +36,7 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
   and calls out for classic ones, without giving away the phone's own address.
 * Only the buttons on a Bluetooth device's page connect to it: one lists its services, the other tries to pair and says how well that
   is protected. Both ask first and show the device the phone's own address. Use them on devices you may test.
-* What the app paired, it unpairs when you close it. If Android kills it first, that happens the next time you open the Bluetooth tab.
+* What the app paired, it unpairs when you swipe it away. If you force it to stop, that happens the next time you open the Bluetooth tab.
   Devices you paired yourself stay paired.
 * The dongle needs no permissions. Bluetooth needs location too, as Android otherwise hides some trackers and beacons. The app never
   asks where you are.
@@ -67,13 +67,13 @@ The Bluetooth tab has run on a real phone, but the app has not met a real dongle
 
 | In `src/main/kotlin` | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 371 |
+| `Screen.kt` | everything you see | 366 |
 | `Glance.kt` | what goes in a row of the list, and in which colour | 81 |
 | `Source.kt` | what the tabs share | 67 |
 | `DongleSource.kt` | the dongle, over USB | 157 |
 | `BluetoothSource.kt` | Bluetooth | 224 |
-| `BluetoothCheck.kt` | connects to one Bluetooth device to check it | 142 |
-| `BluetoothPairings.kt` | undoes the pairings the app made | 50 |
+| `BluetoothCheck.kt` | connects to one Bluetooth device to check it | 143 |
+| `BluetoothPairings.kt` | undoes the pairings the app made | 79 |
 | `Bluetooth.kt` | what Bluetooth devices say about themselves | 453 |
 | `Devices.kt` | what was heard lately | 76 |
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
@@ -89,7 +89,7 @@ The Bluetooth tab has run on a real phone, but the app has not met a real dongle
 | `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 195 |
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 224 |
 | `Jammers.kt` | GPS and alarm jammers | 36 |
-| **Total** | | **3,961** |
+| **Total** | | **3,986** |
 
 Build it with Gradle: `gradle testDebugUnitTest assembleRelease`.
 

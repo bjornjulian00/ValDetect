@@ -1,5 +1,6 @@
 package nl.valdetect
 
+import android.app.*
 import android.bluetooth.*
 import android.bluetooth.le.ScanFilter
 import android.companion.*
@@ -16,6 +17,7 @@ class BluetoothPairings(private val context: Context) {
 
   // Tells what went wrong, or null if the device is linked.
   fun link(address: String, type: String?, show: (IntentSender) -> Unit, done: (String?) -> Unit) {
+    context.startService(Intent(context, PairingsService::class.java))
     if (links.myAssociations.any { it.address == address }) return done(null)
     val filter = if (type == "Classic") BluetoothDeviceFilter.Builder().setAddress(address).build()
       else BluetoothLeDeviceFilter.Builder().setScanFilter(ScanFilter.Builder().setDeviceAddress(address).build()).build()
@@ -44,7 +46,34 @@ class BluetoothPairings(private val context: Context) {
       links.disassociate(link.id)
       made -= link.address
     }
+    restIfDone()
+  }
+
+  fun restIfDone() {
+    if (made.isEmpty()) context.stopService(Intent(context, PairingsService::class.java))
   }
 
   private val AssociationInfo.address get() = deviceMacAddress.toString().uppercase()
+}
+
+// Runs as long as there are such pairings. Android kills an app at once when it is swiped away, but it tells a service like this first.
+// And if it kills the app for another reason, it starts the service again without an intent.
+class PairingsService : Service() {
+  override fun onBind(intent: Intent) = null
+
+  override fun onStartCommand(intent: Intent?, flags: Int, id: Int): Int {
+    val channel = NotificationChannel("pairings", "Pairings", NotificationManager.IMPORTANCE_LOW)
+    getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    startForeground(1, Notification.Builder(this, channel.id).setSmallIcon(R.drawable.emblem)
+      .setContentTitle("Paired until you close ValDetect").build())
+    if (intent == null) unpair()
+    return START_STICKY
+  }
+
+  override fun onTaskRemoved(intent: Intent?) = unpair()
+
+  private fun unpair() {
+    for (source in (application as App).sources) source.end()
+    stopSelf()
+  }
 }

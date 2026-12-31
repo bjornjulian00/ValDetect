@@ -127,6 +127,7 @@ class BluetoothCheck(private val context: Context, private val report: (address:
     context.unregisterReceiver(answers)
     hangUp()
     device?.let { report(it.address, facts + last) }
+    pairings.restIfDone()
     device = null
     services.clear()
     facts.clear()
