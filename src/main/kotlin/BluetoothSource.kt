@@ -39,6 +39,7 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
   private val adverts = Recent<String, Advert>(DEVICES_KEPT)
   private val check = BluetoothCheck(context) { address, facts -> devices.learn(address, facts) }
   @Volatile private var restartAt = 0L
+  private var isTidy = false
   private var isOn by mutableStateOf<Boolean?>(null)  // Null as long as the app may not use Bluetooth
   private var isActive by mutableStateOf(false)
   private var problem by mutableStateOf<Note?>(null)  // What is in the way of hearing anything
@@ -74,17 +75,16 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
 
   override fun actionsFor(device: Device): List<Action> {
     if (isOn != true || device.facts["Connectable"] == "No") return emptyList()
-    val hasPaired = device.facts["Pairing"].orEmpty().startsWith("Works")
     // Android does so by itself for older Bluetooth
-    val pairingHint = if (device.facts["Type"] == "LE") "" else "Android may ask to pair too. Cancel that if you only want the list. "
+    val pairingHint = if (device.facts["Type"] == "LE") "" else "Android may ask to pair too. Cancel that, or it stays paired. "
     return listOfNotNull(
       Action("List services", "This connects to it for a moment, which shows it this phone's own address. " + pairingHint +
         "Only do this with devices you may test.") { connectTo(device) { check.listServices(it, device.facts["Type"]) } },
-      Action("Try pairing", "This really pairs this phone with it, if it lets you. It can interrupt what the device is doing, and a " +
-        "speaker or headset may start to play this phone's sound. Only do this with devices you may test.") {
-        connectTo(device, check::pair)
+      Action("Try pairing", "This really pairs this phone with it, if it lets you, until you close the app. It can interrupt what the " +
+        "device is doing, and a speaker or headset may start to play this phone's sound. Only do this with devices you may test.") {
+        connectTo(device) { check.pair(it, device.facts["Type"], ::ask) }
       },
-      Action("Forget it in Android") { go(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }.takeIf { hasPaired })
+      Action("Unpair now") { check.pairings.undo(device.id) }.takeIf { device.id in check.pairings.made })
   }
 
   private fun connectTo(device: Device, use: (BluetoothDevice) -> Unit) {
@@ -92,6 +92,10 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
     val isPermanent = device.facts["Address type"] == "Permanent"
     val type = if (isPermanent) BluetoothDevice.ADDRESS_TYPE_PUBLIC else BluetoothDevice.ADDRESS_TYPE_RANDOM
     use(if (device.facts["Type"] == "Classic") adapter.getRemoteDevice(device.id) else adapter.getRemoteLeDevice(device.id, type))
+  }
+
+  private fun ask(question: IntentSender) {
+    activity?.startIntentSenderForResult(question, 0, null, 0, 0, 0)
   }
 
   private fun go(place: Intent) {
@@ -109,6 +113,10 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
     context.unregisterReceiver(answers)
   }
 
+  override fun end() {
+    if (isAllowed()) check.pairings.undo()
+  }
+
   override fun listen() {
     while (true) (heard.poll() ?: break)()
     devices.forgetBefore(clock() - FORGET_MILLIS, except = opened)
@@ -116,6 +124,8 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
       restartAt = 0
       return
     }
+    if (!isTidy) check.pairings.undo()  // What is left if the app was killed the last time
+    isTidy = true
     if (adapter.isDiscovering && clock() > restartAt - QUIET_MILLIS) adapter.cancelDiscovery()
     if (clock() < restartAt) return
     restartAt = clock() + if (isActive) SEARCH_MILLIS else RESTART_MILLIS

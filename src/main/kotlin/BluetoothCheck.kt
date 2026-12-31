@@ -22,6 +22,7 @@ private val TRANSPORTS = listOf(BluetoothDevice.TRANSPORT_LE, BluetoothDevice.TR
 class BluetoothCheck(private val context: Context, private val report: (address: String, facts: Map<String, String>) -> Unit) {
   var status by mutableStateOf<String?>(null)  // What it is busy with
     private set
+  val pairings = BluetoothPairings(context)
   private val main = Handler(Looper.getMainLooper())
   private val timer = Handler(Looper.getMainLooper())
   private val steps = ArrayDeque<() -> Unit>()
@@ -54,7 +55,10 @@ class BluetoothCheck(private val context: Context, private val report: (address:
       if (from == null || from.address != device?.address) return
       if (answer.action == BluetoothDevice.ACTION_UUID) return hearClassic(answer)
       when (answer.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)) {
-        BluetoothDevice.BOND_BONDED -> paired(from)
+        BluetoothDevice.BOND_BONDED -> {
+          pairings.remember(from.address)
+          paired(from)
+        }
         BluetoothDevice.BOND_NONE -> end("Pairing" to "Refused or cancelled")
       }
     }
@@ -68,11 +72,15 @@ class BluetoothCheck(private val context: Context, private val report: (address:
     next()
   }
 
-  // Android itself asks for the code, if there is one.
-  fun pair(device: BluetoothDevice) {
+  // Android itself asks whether the app may use the device, and for the code if there is one.
+  fun pair(device: BluetoothDevice, type: String?, show: (IntentSender) -> Unit) {
     if (!begin(device, "Pairing", BluetoothDevice.ACTION_BOND_STATE_CHANGED)) return
     timer.postDelayed({ end("Pairing" to "No answer") }, PAIRING_MILLIS)
-    if (device.bondState == BluetoothDevice.BOND_BONDED) paired(device) else if (!device.createBond()) end("Pairing" to "Did not start")
+    if (device.bondState == BluetoothDevice.BOND_BONDED) return paired(device)
+    pairings.link(device.address, type, show) { problem ->
+      if (this.device != device) return@link  // Too late
+      if (problem != null) end("Pairing" to problem) else if (!device.createBond()) end("Pairing" to "Did not start")
+    }
   }
 
   private fun begin(device: BluetoothDevice, status: String, action: String): Boolean {
