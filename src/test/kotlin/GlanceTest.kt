@@ -25,7 +25,7 @@ class GlanceTest {
 
   @Test
   fun saysWhetherOthersCanReadAlong() {
-    val wanted = mapOf("None" to Tone.ALERT, "None, but signed" to Tone.SAFE, "S0" to Tone.WEAK, "AES" to Tone.SAFE)
+    val wanted = mapOf("None" to Tone.ALERT, "None, but signed" to Tone.SAFE, "S0" to Tone.WEAK, "E0, 128 bits" to Tone.WEAK, "AES, 56 bits" to Tone.WEAK, "AES, 128 bits" to Tone.SAFE, "AES" to Tone.SAFE)
     for ((encryption, tone) in wanted) assertEquals(tone, marks("Encryption" to encryption).single().second, encryption)
   }
 
@@ -33,5 +33,16 @@ class GlanceTest {
   fun saysNothingTwice() {
     assertEquals("Audio · Sony WH-1000XM5 · LE", lineOf("Mine", "Maker" to "Sony", "Recognized as" to "Sony WH-1000XM5", "Type" to "LE"))
     assertEquals("Audio", lineOf("446.1 MHz", "Frequency" to "446.1 MHz", "Type" to "Audio"))
+  }
+
+  @Test
+  fun givesAdviceOnWhatStandsOut() {
+    assertEquals(emptyList(), adviceOn(mapOf("Pairing mode" to "Off", "Owner" to "Nearby", "Offers" to "Battery level")))
+    assertEquals(2, adviceOn(mapOf("Pairing mode" to "On", "Offers" to "Matter setup, Mesh setup")).size)
+    assertEquals(listOf("Not set up" to Tone.WEAK), marks("Offers" to "Matter setup"))
+    for (warning in listOf("Can copy badges", "Used in skimmers", "Can film")) assertEquals(1, adviceOn(mapOf("Watch out" to warning)).size)
+    assertEquals(1, adviceOn(AFFECTED).size)
+    assertEquals(3, adviceOn(mapOf("Pairing" to "Works without a code", "Pairing method" to "Legacy", "Services" to "Serial port")).size)
+    assertEquals(0, adviceOn(mapOf("Encryption" to "None", "Services" to "Matter setup")).size)
   }
 }
