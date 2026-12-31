@@ -52,6 +52,11 @@ class MainActivity : ComponentActivity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     setContent { Screen((application as App).sources) }
   }
+
+  override fun onDestroy() {
+    if (isFinishing) for (source in (application as App).sources) source.end()
+    super.onDestroy()
+  }
 }
 
 @Composable
@@ -267,6 +272,13 @@ private fun DevicePage(source: Source, device: Device, now: Long, modifier: Modi
           Button({ source.playing = station.takeIf { !isPlaying } }, Modifier.fillMaxWidth()) { Text(if (isPlaying) "Stop" else "Listen") }
         }
       }
+      val actions = source.actionsFor(device)
+      if (actions.isNotEmpty()) Actions(actions, source.busyWith)
+      val advice = adviceOn(device.facts)
+      if (advice.isNotEmpty()) Panel {
+        Text("What to do", style = MaterialTheme.typography.titleSmall)
+        for (text in advice) Text(text, style = MaterialTheme.typography.bodyMedium)
+      }
       Panel {
         Text("Signal, last two minutes", style = MaterialTheme.typography.titleSmall)
         Graph(device.levels, now)
@@ -281,6 +293,28 @@ private fun DevicePage(source: Source, device: Device, now: Long, modifier: Modi
       BottomSpace()
     }
   }
+}
+
+// Those with a warning only happen after a yes.
+@Composable
+private fun Actions(actions: List<Action>, busyWith: String?) {
+  var asked by remember { mutableStateOf<Action?>(null) }
+  Panel {
+    Text(busyWith?.let { "$it…" } ?: "Check it", style = MaterialTheme.typography.titleSmall)
+    FlowRow(Modifier, Arrangement.spacedBy(8.dp), Arrangement.spacedBy(4.dp)) {
+      for (action in actions) FilledTonalButton({ if (action.warning == null) action.press() else asked = action },
+        enabled = busyWith == null) { Text(action.name) }
+    }
+  }
+  val action = asked ?: return
+  AlertDialog({ asked = null }, title = { Text("${action.name}?") }, text = { Text(action.warning.orEmpty()) },
+    dismissButton = { TextButton({ asked = null }) { Text("Cancel") } },
+    confirmButton = {
+      TextButton({
+        asked = null
+        action.press()
+      }) { Text("Continue") }
+    })
 }
 
 @Composable

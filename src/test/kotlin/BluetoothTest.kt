@@ -1,5 +1,6 @@
 package nl.valdetect
 
+import java.util.UUID
 import kotlin.random.Random
 import kotlin.test.*
 
@@ -144,9 +145,35 @@ class BluetoothTest {
   }
 
   @Test
+  fun tellsWhatItOffers() {
+    fun offers(vararg messages: String) = messages.fold(Advert()) { advert, hex -> advert.add(bytesOf(hex)) }.offers
+    assertEquals(listOf("Mesh setup", "Battery level"), offers(part("03", "0f18 2718")))
+    assertEquals(listOf("Matter setup"), offers(part("16", "f6ff 00")))
+    assertEquals(listOf("Serial port"), offers(part("07", "9ecadc240ee5a9e093f3a3b50100406e")))
+    assertEquals(emptyList(), offers(part("03", "0818"), part("07", "00".repeat(16))))  // Blood sugar is nobody's business
+    assertEquals(listOf("Battery level", "Audio"), Advert().add(bytesOf(part("03", "0f18"))).add(null, 0x404, 0, listOf("Audio")).offers)
+  }
+
+  @Test
+  fun namesServices() {
+    fun describe(vararg numbers: String) = describe(numbers.map { UUID.fromString("0000$it-0000-1000-8000-00805f9b34fb") })
+    assertEquals("Serial port, Battery level, Audio, 1 unknown", describe("1800", "110b", "180f", "1101", "1808"))
+    assertEquals("None", describe("1800", "1801"))
+    assertEquals("Serial port, 1 unknown", describe(listOf("6e400001-b5a3-f393-e0a9-e50e24dcca9e", "00000000-1111-2222-3333-444444444444")
+      .map(UUID::fromString)))
+  }
+
+  @Test
+  fun seesPairingModeEnd() {
+    val advert = Advert()
+    fun pairing(flags: String) = advert.add(bytesOf(part("01", flags))).isPairing
+    assertEquals(listOf(null, true, false), listOf("06", "05", "06").map(::pairing))
+  }
+
+  @Test
   fun survivesDamagedMessages() {
     val random = Random(1)
-    val starts = listOf("ff4c0007", "ff4c0010", "ff4c0012", "ff4c000e", "ff4c0002", "ff4c0005", "ff4c0009", "ff4c000f", "ff060001", "ff060003", "ff2d01", "19", "165afd", "16aafe20", "16aafe10", "162cfe00",
+    val starts = listOf("01", "07", "ff4c0007", "ff4c0010", "ff4c0012", "ff4c000e", "ff4c0002", "ff4c0005", "ff4c0009", "ff4c000f", "ff060001", "ff060003", "ff2d01", "19", "165afd", "16aafe20", "16aafe10", "162cfe00",
       "16faff0d01f2", "16faff0d0112", "16b2fc")
     repeat(200_000) {
       val rest = random.nextBytes(random.nextInt(40)).toHexString()

@@ -34,6 +34,10 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
 
 * It listens. The dongle can't transmit, and Bluetooth stays silent unless you turn on "Active scanning". That asks devices for more
   and calls out for classic ones, without giving away the phone's own address.
+* Only the buttons on a Bluetooth device's page connect to it: one lists its services, the other tries to pair and says how well that
+  is protected. Both ask first and show the device the phone's own address. Use them on devices you may test.
+* What the app paired, it unpairs when you close it. If Android kills it first, that happens the next time you open the Bluetooth tab.
+  Devices you paired yourself stay paired.
 * The dongle needs no permissions. Bluetooth needs location too, as Android otherwise hides some trackers and beacons. The app never
   asks where you are.
 * It can't go online, because it does not have the internet permission. It logs nothing and writes nothing to disk. The only libraries
@@ -42,6 +46,7 @@ keeps it up to date. Then plug the dongle in and allow the app to use it.
   enough to walk towards a device.
 * Encrypted traffic is never decrypted, and what pager messages say is not shown.
 * A red label means open or broken, amber means weak and green means strong. The colour of a signal only says how strong that is.
+* For an audit, put the list in the order "Needs attention". The page of a device says what it offers and what you can do about it.
 * "Vulnerable unless patched" is a match with the [WhisperPair list](https://whisperpair.eu/vulnerable-devices), not a test.
 * "Used in skimmers" is said of small Bluetooth boards that
   [card thieves like to use](https://www.usenix.org/conference/usenixsecurity19/presentation/bhaskar), but so do hobbyists.
@@ -62,13 +67,15 @@ The Bluetooth tab has run on a real phone, but the app has not met a real dongle
 
 | In `src/main/kotlin` | Purpose | Lines of code |
 |---|---|---|
-| `Screen.kt` | everything you see | 337 |
-| `Glance.kt` | what goes in a row of the list, and in which colour | 42 |
-| `Source.kt` | what the tabs share | 60 |
+| `Screen.kt` | everything you see | 371 |
+| `Glance.kt` | what goes in a row of the list, and in which colour | 81 |
+| `Source.kt` | what the tabs share | 67 |
 | `DongleSource.kt` | the dongle, over USB | 157 |
-| `BluetoothSource.kt` | Bluetooth | 183 |
-| `Bluetooth.kt` | what Bluetooth devices say about themselves | 411 |
-| `Devices.kt` | what was heard lately | 67 |
+| `BluetoothSource.kt` | Bluetooth | 224 |
+| `BluetoothCheck.kt` | connects to one Bluetooth device to check it | 142 |
+| `BluetoothPairings.kt` | undoes the pairings the app made | 50 |
+| `Bluetooth.kt` | what Bluetooth devices say about themselves | 453 |
+| `Devices.kt` | what was heard lately | 76 |
 | `Dongle.kt` | the tuner and USB chip in the dongle | 314 |
 | `Scanner.kt` | where to listen, for what, and going round | 156 |
 | `Maths.kt` | samples, filters, spectrum, checksums and error correction | 363 |
@@ -82,7 +89,7 @@ The Bluetooth tab has run on a real phone, but the app has not met a real dongle
 | `Remotes.kt` | finds the bursts of remotes and sensors, and their bits | 195 |
 | `Formats.kt` | what those bits mean, per kind of remote or sensor | 224 |
 | `Jammers.kt` | GPS and alarm jammers | 36 |
-| **Total** | | **3,597** |
+| **Total** | | **3,961** |
 
 Build it with Gradle: `gradle testDebugUnitTest assembleRelease`.
 

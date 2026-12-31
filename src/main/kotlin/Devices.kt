@@ -1,5 +1,7 @@
 package nl.valdetect
 
+import androidx.compose.runtime.*
+
 const val LEVELS_KEPT = 120  // One for each second
 const val STEADY_MILLIS = 3 * SECOND
 const val LETTERS_KEPT = 100
@@ -25,7 +27,9 @@ class Level(val time: Long, val level: Int)
 class Device(val id: String, val group: String, val latest: Sighting, before: Device?, val stop: Stop?) {
   val name: String = if (latest.name == latest.key && before != null) before.name else latest.name
   // What it was doing may be over by now
-  val facts: Map<String, String> = (before?.facts.orEmpty() + latest.facts).filterKeys { it != "Activity" || it in latest.facts }
+  private val heard: Map<String, String> = (before?.heard.orEmpty() + latest.facts).filterKeys { it != "Activity" || it in latest.facts }
+  var learned: Map<String, String> by mutableStateOf(before?.learned.orEmpty())  // By connecting to it
+  val facts: Map<String, String> get() = heard + learned
   val best: Int = maxOf(latest.level, before?.best ?: latest.level)
   val times: Int = 1 + (before?.times ?: 0)
   val lastHeard = clock()
@@ -53,6 +57,11 @@ class Devices {
   @Synchronized
   fun hear(group: String, sighting: Sighting, id: String = sighting.key, stop: Stop? = null) {
     table[id] = Device(id, group, sighting, table[id], stop)
+  }
+
+  @Synchronized
+  fun learn(id: String, facts: Map<String, String>) {
+    table[id]?.let { it.learned += facts }
   }
 
   @Synchronized

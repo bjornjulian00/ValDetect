@@ -17,6 +17,16 @@ class DevicesTest {
   }
 
   @Test
+  fun keepsWhatConnectingTaught() {
+    fun hear() = devices.hear("Audio", Sighting("1", "Speaker", -50, mapOf("Type" to "LE")))
+    devices.learn("1", mapOf("Pairing" to "Never heard of it"))
+    hear()
+    devices.learn("1", mapOf("Pairing" to "Works"))
+    hear()
+    assertEquals(mapOf("Type" to "LE", "Pairing" to "Works"), devices.all().single().facts)
+  }
+
+  @Test
   fun keepsTheStrongestOfEverySecond() {
     for (level in listOf(-60, -50, -70)) devices.hear("Ships", Sighting("244", "EVER DIADEM", level))
     Thread.sleep(SECOND)

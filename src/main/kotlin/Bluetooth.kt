@@ -1,9 +1,9 @@
 package nl.valdetect
 
-import java.util.Locale
+import java.util.*
 import kotlin.math.roundToInt
 
-// What Bluetooth devices say about themselves. Nothing here connects to them.
+// What Bluetooth devices say about themselves. Connecting to them happens in BluetoothCheck.kt.
 
 const val HACKING = "Hacking tools"
 const val TRACKERS = "Trackers"
@@ -88,6 +88,35 @@ private fun tableOf(vararg groups: Pair<String, Map<String, String>>) = groups.f
   names.flatMap { (name, numbers) -> numbers.split(" ").map { it.toInt(16) to Identity(group, name) } }
 }.toMap()
 
+// What a device says it can do, the most telling ones first. From the same list, and for Nordic's from their own at
+// github.com/NordicSemiconductor/bluetooth-numbers-database. Again nothing medical.
+private val SERVICES = mapOf(MATTER_SETUP to "Matter setup", MESH_SETUP to "Mesh setup", SERIAL_PORT to "Serial port",
+  0xfe59 to "Firmware update", 0x1812 to "Keyboard or mouse", 0x1825 to "File transfer", 0x1820 to "Internet access",
+  0x184d to "Microphone", 0x184e to "Audio", 0x184f to "Audio broadcasts", 0x1852 to "Audio broadcasts", 0x1856 to "Audio broadcasts",
+  0x184b to "Phone calls", 0x184c to "Phone calls", 0x1848 to "Media control", 0x1849 to "Media control", 0x1844 to "Volume control",
+  0x1819 to "Location", 0x181a to "Sensor readings", 0x1826 to "Fitness machine", 0x1828 to "Mesh network", 0x1857 to "Shelf label",
+  0x1802 to "Alert sound", 0x1805 to "Time", 0x180f to "Battery level", 0x180a to "Device information",
+  // Only older Bluetooth has these
+  0x112f to "Contacts", 0x1132 to "Messages", 0x112d to "SIM card", 0x1103 to "Modem", 0x1105 to "File transfer", 0x1106 to "File transfer",
+  0x1116 to "Internet access", 0x1115 to "Networking", 0x1124 to "Keyboard or mouse", 0x1108 to "Phone calls", 0x1112 to "Phone calls",
+  0x111e to "Phone calls", 0x111f to "Phone calls", 0x110a to "Audio", 0x110b to "Audio", 0x110c to "Media control",
+  0x110e to "Media control", 0x1200 to "Device information")
+private val NOTHING_SPECIAL = setOf(0x1800, 0x1801)  // Every device with low energy has these
+private val OFFICIAL = Regex("0000(....)-0000-1000-8000-00805f9b34fb")
+private const val NORDIC_SERIAL_PORT = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"  // The same, with a long number of its own
+
+// Everything a device turned out to have, by name where that is known.
+fun describe(services: Collection<UUID>): String {
+  val numbers = services.map { numberOf(it.toString()) } - NOTHING_SPECIAL
+  val names = SERVICES.filterKeys { it in numbers }.values.distinct()
+  val others = numbers.count { it !in SERVICES }
+  return (names + listOfNotNull("$others unknown".takeIf { others > 0 })).joinToString(", ").ifEmpty { "None" }
+}
+
+private fun numberOf(uuid: String): Int? {
+  return if (uuid == NORDIC_SERIAL_PORT) SERIAL_PORT else OFFICIAL.matchEntire(uuid)?.groupValues?.get(1)?.toInt(16)
+}
+
 // Small boards that add Bluetooth to whatever someone builds. Thieves do so too: usenix.org/system/files/sec19-bhaskar.pdf
 private val BOARD = Regex("^(HC-0[56]|RNBT-)")
 private val BOARD_MAKERS = setOf("Roving Networks", "Shenzhen Bolutek Technology Co.,Ltd.")
@@ -103,6 +132,9 @@ const val ANY_TRACKER = 0xfcb2  // The format Apple and Google agreed on, so pho
 const val EDDYSTONE = 0xfeaa    // Google's beacons, and later its Find Hub trackers
 const val FAST_PAIR = 0xfe2c
 const val REMOTE_ID = 0xfffa
+const val MATTER_SETUP = 0xfff6
+const val MESH_SETUP = 0x1827
+const val SERIAL_PORT = 0x1101
 val NETWORKS = listOf("Unknown", "Find My", "Find Hub", "Samsung", "Amazon")
 
 val BATTERY_WORDS = listOf("Full", "Medium", "Low", "Critical")
@@ -161,6 +193,10 @@ class Advert {
     private set
   var answeredAt: Long? = null  // When it last told so
     private set
+  private var abilities = emptyList<String>()  // What it can do, by older Bluetooth
+  val offers get() = (SERVICES.filterKeys { it in services }.values + abilities).distinct()
+  var isPairing: Boolean? = null  // Null until it says so. It is meant to do that for three minutes at most
+    private set
   var appearance = 0
     private set
   val makers = Recent<Int, List<Int>>(PARTS_KEPT)
@@ -174,7 +210,8 @@ class Advert {
   }
 
   // Its answer to a search for older Bluetooth.
-  fun add(name: String?, kind: Int, now: Long) = also {
+  fun add(name: String?, kind: Int, now: Long, abilities: List<String> = emptyList()) = also {
+    this.abilities = abilities
     this.name = name.orEmpty().ifEmpty { this.name }
     this.kind = kind
     answeredAt = now
@@ -183,6 +220,11 @@ class Advert {
   private fun read(type: Int, part: List<Int>) {
     if (type == 0x08 || type == 0x09) name = textFrom(part).replace(LOW_ENERGY, "").replace(TESLA, "Tesla")
     if (type == 0x02 || type == 0x03) for (pair in part.chunked(2)) if (pair.size == 2) services.putIfAbsent(little(pair), emptyList())
+    if (type == 0x01 && part.isNotEmpty() && (isPairing != null || part[0] and 1 == 1)) isPairing = part[0] and 1 == 1
+    if (type == 0x06 || type == 0x07) {
+      val sent = NORDIC_SERIAL_PORT.replace("-", "").chunked(2).reversed().joinToString("")
+      if (part.chunked(16).any { hex(it).equals(sent, ignoreCase = true) }) services.putIfAbsent(SERIAL_PORT, emptyList())
+    }
     if (part.size < 2) return
     if (type == 0x19) appearance = little(part)
     if (type == 0x16) services[little(part.take(2))] = part.drop(2)

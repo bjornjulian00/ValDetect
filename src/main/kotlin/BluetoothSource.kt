@@ -21,10 +21,14 @@ const val NO_LEVEL: Short = -100        // For an answer that comes without its 
 const val TURN_OFF = "android.bluetooth.adapter.action.REQUEST_DISABLE"  // Android answers to it, but only names the one to turn it on
 
 private val TYPES = mapOf(BluetoothDevice.DEVICE_TYPE_CLASSIC to "Classic", BluetoothDevice.DEVICE_TYPE_DUAL to "Dual mode")
+private val ABILITIES = mapOf(BluetoothClass.Service.NETWORKING to "Networking", BluetoothClass.Service.OBJECT_TRANSFER to "File transfer",
+  BluetoothClass.Service.CAPTURE to "Recording", BluetoothClass.Service.TELEPHONY to "Phone calls", BluetoothClass.Service.AUDIO to "Audio",
+  BluetoothClass.Service.RENDER to "Playing or printing", BluetoothClass.Service.POSITIONING to "Location",
+  BluetoothClass.Service.INFORMATION to "Information")
 private val PERMISSIONS = arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, BLUETOOTH_SCAN, BLUETOOTH_CONNECT)
 
-// Hears what nearby devices broadcast. It never connects to them: that permission is only there because Android wants it before
-// it lets an app ask to turn Bluetooth on. And it sends nothing at all unless told to scan actively. Then it asks each device
+// Hears what nearby devices broadcast. It only connects to one when its page is told to, which BluetoothCheck does.
+// And it sends nothing at all unless told to scan actively. Then it asks each device
 // for the rest of what it has to say, which is often its name. It also calls out for devices with the older kind of Bluetooth, and
 // those in pairing mode answer. It never asks those for a name they left out, as that would give away the phone's own address.
 class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm", BLUETOOTH_GROUPS, Order.STRENGTH) {
@@ -33,7 +37,9 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
   private val makers = Makers(context)
   private val heard = ConcurrentLinkedQueue<() -> Unit>()  // For the thread of this tab
   private val adverts = Recent<String, Advert>(DEVICES_KEPT)
+  private val check = BluetoothCheck(context) { address, facts -> devices.learn(address, facts) }
   @Volatile private var restartAt = 0L
+  private var isTidy = false
   private var isOn by mutableStateOf<Boolean?>(null)  // Null as long as the app may not use Bluetooth
   private var isActive by mutableStateOf(false)
   private var problem by mutableStateOf<Note?>(null)  // What is in the way of hearing anything
@@ -65,6 +71,33 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
       })
   }.orEmpty()
 
+  override val busyWith get() = check.status
+
+  override fun actionsFor(device: Device): List<Action> {
+    if (isOn != true || device.facts["Connectable"] == "No") return emptyList()
+    // Android does so by itself for older Bluetooth
+    val pairingHint = if (device.facts["Type"] == "LE") "" else "Android may ask to pair too. Cancel that, or it stays paired. "
+    return listOfNotNull(
+      Action("List services", "This connects to it for a moment, which shows it this phone's own address. " + pairingHint +
+        "Only do this with devices you may test.") { connectTo(device) { check.listServices(it, device.facts["Type"]) } },
+      Action("Try pairing", "This really pairs this phone with it, if it lets you, until you close the app. It can interrupt what the " +
+        "device is doing, and a speaker or headset may start to play this phone's sound. Only do this with devices you may test.") {
+        connectTo(device) { check.pair(it, device.facts["Type"], ::ask) }
+      },
+      Action("Unpair now") { check.pairings.undo(device.id) }.takeIf { device.id in check.pairings.made })
+  }
+
+  private fun connectTo(device: Device, use: (BluetoothDevice) -> Unit) {
+    adapter.cancelDiscovery()  // Connecting hardly works during a search
+    val isPermanent = device.facts["Address type"] == "Permanent"
+    val type = if (isPermanent) BluetoothDevice.ADDRESS_TYPE_PUBLIC else BluetoothDevice.ADDRESS_TYPE_RANDOM
+    use(if (device.facts["Type"] == "Classic") adapter.getRemoteDevice(device.id) else adapter.getRemoteLeDevice(device.id, type))
+  }
+
+  private fun ask(question: IntentSender) {
+    activity?.startIntentSenderForResult(question, 0, null, 0, 0, 0)
+  }
+
   private fun go(place: Intent) {
     activity?.startActivity(place)
   }
@@ -80,6 +113,10 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
     context.unregisterReceiver(answers)
   }
 
+  override fun end() {
+    if (isAllowed()) check.pairings.undo()
+  }
+
   override fun listen() {
     while (true) (heard.poll() ?: break)()
     devices.forgetBefore(clock() - FORGET_MILLIS, except = opened)
@@ -87,6 +124,8 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
       restartAt = 0
       return
     }
+    if (!isTidy) check.pairings.undo()  // What is left if the app was killed the last time
+    isTidy = true
     if (adapter.isDiscovering && clock() > restartAt - QUIET_MILLIS) adapter.cancelDiscovery()
     if (clock() < restartAt) return
     restartAt = clock() + if (isActive) SEARCH_MILLIS else RESTART_MILLIS
@@ -96,7 +135,7 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
       it.stopScan(ears)
       it.startScan(null, settings, ears)
     }
-    if (isActive) adapter.startDiscovery()
+    if (isActive && busyWith == null) adapter.startDiscovery()
   }
 
   override fun rest() {
@@ -140,10 +179,11 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
 
   private fun hear(answer: Intent) {
     val device = answer.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
-    val kind = answer.getParcelableExtra(BluetoothDevice.EXTRA_CLASS, BluetoothClass::class.java)?.deviceClass ?: 0
+    val kind = answer.getParcelableExtra(BluetoothDevice.EXTRA_CLASS, BluetoothClass::class.java)
+    val abilities = ABILITIES.filterKeys { kind?.hasService(it) == true }.values.toList()
     val type = answer.getIntExtra(BluetoothDevice.EXTRA_DISCOVERY_RESULT_TYPE, device.type)
     if (type == BluetoothDevice.DEVICE_TYPE_LE) return  // Comes in as a broadcast already
-    val advert = advertOf(device).add(answer.getStringExtra(BluetoothDevice.EXTRA_NAME), kind, clock())
+    val advert = advertOf(device).add(answer.getStringExtra(BluetoothDevice.EXTRA_NAME), kind?.deviceClass ?: 0, clock(), abilities)
     hear(device, type, advert, answer.getShortExtra(BluetoothDevice.EXTRA_RSSI, NO_LEVEL).toInt())
   }
 
@@ -155,8 +195,9 @@ class BluetoothSource(private val context: Context) : Source("Bluetooth", "dBm",
     val maker = if (isPermanent) makers.of(address) else null
     val found = identify(advert, maker)
     // Older Bluetooth only answers in pairing mode, so that is over once it stops doing so
-    val pairing = advert.answeredAt?.let { if (clock() - it < FORGET_MILLIS) "On" else "Off" }
-    val facts = mapOf("Pairing mode" to pairing) + found.facts + mapOf(
+    val isPairing = advert.answeredAt?.let { clock() - it < FORGET_MILLIS || advert.isPairing == true } ?: advert.isPairing
+    val facts = mapOf("Pairing mode" to isPairing?.let { if (it) "On" else "Off" }) + found.facts + mapOf(
+      "Offers" to advert.offers.joinToString(", "),
       "Recognized as" to found.name.takeIf { advert.name != "" && it != "Unknown device" },
       "Maker" to maker,
       "Type" to TYPES.getOrDefault(type, "LE"),

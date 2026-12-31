@@ -6,6 +6,7 @@
   <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
   <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+  <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
   <!-- No library gets to go online either. -->
   <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
