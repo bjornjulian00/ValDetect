@@ -52,11 +52,6 @@ class MainActivity : ComponentActivity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     setContent { Screen((application as App).sources) }
   }
-
-  override fun onDestroy() {
-    if (isFinishing) for (source in (application as App).sources) source.end()
-    super.onDestroy()
-  }
 }
 
 @Composable

@@ -54,13 +54,10 @@ class BluetoothCheck(private val context: Context, private val report: (address:
       val from = answer.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
       if (from == null || from.address != device?.address) return
       if (answer.action == BluetoothDevice.ACTION_UUID) return hearClassic(answer)
-      when (answer.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)) {
-        BluetoothDevice.BOND_BONDED -> {
-          pairings.remember(from.address)
-          paired(from)
-        }
-        BluetoothDevice.BOND_NONE -> end("Pairing" to "Refused or cancelled")
-      }
+      val before = answer.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR)
+      if (before != BluetoothDevice.BOND_BONDING) return  // Such as the end of an earlier pairing
+      val now = answer.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
+      if (now == BluetoothDevice.BOND_BONDED) paired(from) else end("Pairing" to "Refused or cancelled")
     }
   }
 
@@ -127,6 +124,7 @@ class BluetoothCheck(private val context: Context, private val report: (address:
     context.unregisterReceiver(answers)
     hangUp()
     device?.let { report(it.address, facts + last) }
+    pairings.undo()
     device = null
     services.clear()
     facts.clear()
